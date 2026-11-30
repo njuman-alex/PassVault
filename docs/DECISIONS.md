@@ -144,3 +144,16 @@ FORMAT.md обновляется до v1.7. SESSION.md остаётся v1.2.
   applicationContext — нет утечки Activity и висящих scope при повороте.
   (5) packageVersion десктопа выровнен с Version.NAME = 5.7.2.
   FORMAT не меняется (v1.10); SESSION → v1.5. Бамп 5.7.3 не требуется.
+- D-035: сессия Android переживает смену конфигурации. SessionManager создавался локально
+  в MainActivity.onCreate, поэтому поворот / тёмная тема / размер шрифта / resize
+  пересоздавали Activity вместе с сессией → разлогин; guard isChangingConfigurations
+  в ON_STOP не помогал, т.к. объект сессии всё равно новый. Решение: вложенный
+  Holder : AndroidViewModel владеет prefs/store/session/repo и собственным scope;
+  onCleared → session.lock() + scope.cancel(); контекст application (нет утечки Activity).
+  Вторая половина бага: ON_START нового Activity звал onForeground со старым backgroundTs,
+  и при grace=0 любое elapsed>0 лочило. Поэтому старый Activity в ON_STOP при
+  isChangingConfigurations ставит holder.configChangeInFlight, а новый в ON_START потребляет
+  флаг и зовёт только touch(), без grace-проверки. Смерть процесса и выход Back по-прежнему
+  дают LOCKED — принцип «никаких секретов на диске» не меняется. Clipboard остаётся на
+  процессном scope (D-034). FORMAT не меняется (v1.10); SESSION → v1.6.
+  Бамп Android 5.7.3 / code 9; десктоп не тронут (5.7.2).
