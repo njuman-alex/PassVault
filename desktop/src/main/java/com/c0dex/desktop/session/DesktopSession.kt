@@ -149,7 +149,8 @@ class DesktopSession(private val scope: CoroutineScope, private val prefs: Deskt
         val p = prefs.vaultPath?.let(Path::of) ?: return null
         val diskText = VaultFileIO.read(p) ?: return null
         val old = container
-        if (old != null && diskText == ContainerCodec.serialize(old)) return c
+        // было (D-032 рудимент, serialize может бросить):
+        // if (old != null && diskText == ContainerCodec.serialize(old)) return c
         val oldText = old?.let { serializeOrNull(it) }
         if (oldText != null && diskText == oldText) return c
         val disk = try { ContainerCodec.parse(diskText) } catch (e: Exception) { return null }

@@ -41,6 +41,11 @@ import kotlinx.coroutines.SupervisorJob
  */
 class MainActivity : ComponentActivity() {
 
+    private companion object {
+        // D-034: один scope на процесс, не плодим на каждый onCreate
+        val clipboardScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -55,8 +60,8 @@ class MainActivity : ComponentActivity() {
         val store = VaultFileStore(this)
         val session = SessionManager(store, prefs, lifecycleScope)
         val repo = VaultRepository(session)
-        // было: val clipboard = ClipboardHelper(this, prefs, lifecycleScope)
-        val clipboard = ClipboardHelper(this, prefs, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))   // D-032
+        // было: val clipboard = ClipboardHelper(this, prefs, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+        val clipboard = ClipboardHelper(this, prefs, clipboardScope)   // D-034
 
         setContent {
             PassVaultTheme {

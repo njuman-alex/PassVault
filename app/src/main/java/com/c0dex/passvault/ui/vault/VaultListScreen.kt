@@ -277,7 +277,8 @@ fun VaultListScreen(
 
     VaultListContent(
         state = VaultListUiState(items, query),
-        onQuery = { query = it },
+        // было: onQuery = { query = it },
+        onQuery = { query = it; session.touch() },   // D-034: паритет с десктопом
         onOpen = onOpen,
         onAdd = { showAdd = true },
         onLock = { session.lock() },

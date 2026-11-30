@@ -258,7 +258,8 @@ class SessionManager(
         val uri = prefs.vaultUri?.let(Uri::parse) ?: return null
         val diskText = store.read(uri) ?: return null
         val old = container
-        if (old != null && diskText == ContainerCodec.serialize(old)) return c   // внешних правок нет — быстрый путь
+        // было (D-032 рудимент, serialize может бросить):
+        // if (old != null && diskText == ContainerCodec.serialize(old)) return c
         val oldText = old?.let { serializeOrNull(it) }
         if (oldText != null && diskText == oldText) return c
         val disk = try { ContainerCodec.parse(diskText) } catch (e: Exception) { return null }

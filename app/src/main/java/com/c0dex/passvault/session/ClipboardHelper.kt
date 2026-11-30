@@ -20,7 +20,9 @@ class ClipboardHelper(
     private val prefs: SettingsPrefs,
     private val scope: CoroutineScope
 ) {
-    private val cm: ClipboardManager = context.getSystemService(ClipboardManager::class.java)
+    // было: private val cm: ClipboardManager = context.getSystemService(ClipboardManager::class.java)
+    private val cm: ClipboardManager =
+        context.applicationContext.getSystemService(ClipboardManager::class.java)   // D-034
 
     fun copySensitive(label: String, value: String) {
         val clip = ClipData.newPlainText(label, value)

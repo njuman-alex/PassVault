@@ -230,10 +230,26 @@ object ContainerCodec {
      * Практический лимит применяется к фактическому размеру UTF-8 файла,
      * а не к количеству UTF-16 символов в Kotlin String.
      */
+    // было: return text.toByteArray(Charsets.UTF_8).size <= MAX_READ_BYTES
+    // D-034: считаем байты без аллокации; для непарных суррогатов оценка сверху (консервативно)
     fun isWithinReadLimit(text: String): Boolean {
-        // Быстрый отсев: каждый символ занимает хотя бы один байт в UTF-8.
-        if (text.length > MAX_READ_BYTES) return false
-        return text.toByteArray(Charsets.UTF_8).size <= MAX_READ_BYTES
+        if (text.length > MAX_READ_BYTES) return false   // быстрый отсев
+        var bytes = 0L
+        var i = 0
+        while (i < text.length) {
+            val c = text[i].code
+            when {
+                c < 0x80 -> bytes += 1
+                c < 0x800 -> bytes += 2
+                Character.isHighSurrogate(text[i]) &&
+                        i + 1 < text.length &&
+                        Character.isLowSurrogate(text[i + 1]) -> { bytes += 4; i++ }
+                else -> bytes += 3
+            }
+            if (bytes > MAX_READ_BYTES) return false
+            i++
+        }
+        return true
     }
 
     fun serialize(c: VaultContainer): String {

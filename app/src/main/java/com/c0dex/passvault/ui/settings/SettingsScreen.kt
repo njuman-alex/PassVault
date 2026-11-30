@@ -169,9 +169,9 @@ fun SettingsScreen(
             },
             mergeMsg = mergeMsg
         ),
-        onIdle = { idleMin = it; prefs.idleTimeoutMs = it * 60_000L },
-        onClipboard = { clipSec = it; prefs.clipboardTimeoutMs = it * 1_000L },
-        onGrace = { graceSec = it; prefs.backgroundGraceMs = it * 1_000L },
+        onIdle = { idleMin = it; prefs.idleTimeoutMs = it * 60_000L; session.touch() },
+        onClipboard = { clipSec = it; prefs.clipboardTimeoutMs = it * 1_000L; session.touch() },
+        onGrace = { graceSec = it; prefs.backgroundGraceMs = it * 1_000L; session.touch() },
         onChangeMaster = { showMaster = true },
         onLock = { session.lock() },
         onChangeVault = { prefs.vaultUri = null; session.lock() },
