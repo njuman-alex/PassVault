@@ -2,6 +2,7 @@ package com.c0dex.desktop.data
 
 import com.c0dex.core.format.ContainerCodec
 import com.c0dex.core.format.RecordPayload
+import com.c0dex.core.merge.VaultMerger
 import com.c0dex.desktop.session.DesktopSession
 import java.util.UUID
 
@@ -52,4 +53,19 @@ class DesktopRepository(private val session: DesktopSession) {
     }
 
     fun get(id: String): RecordView? = list().firstOrNull { it.id == id }
+
+    /** D-036: сколько старых меток удаления можно вычистить. */
+    fun compactableCount(): Int = session.withDek { dek ->
+        val c = session.currentContainer() ?: return@withDek 0
+        VaultMerger.countCompactable(dek, c)
+    } ?: 0
+
+    /** D-036: ручное уплотнение. n = удалено меток, 0 = нечего, -1 = отказ записи. */
+    fun compactTombstones(): Int {
+        val c = session.currentContainer() ?: return -1
+        val n = compactableCount()
+        if (n == 0) return 0
+        val compacted = session.withDek { VaultMerger.compact(it, c) } ?: return -1
+        return if (session.replaceContainer(compacted)) n else -1
+    }
 }

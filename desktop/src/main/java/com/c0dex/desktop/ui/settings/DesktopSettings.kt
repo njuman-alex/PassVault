@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.c0dex.desktop.data.DesktopPrefs
+import com.c0dex.desktop.data.DesktopRepository   // D-036
 import com.c0dex.desktop.data.DesktopSync
 import com.c0dex.desktop.session.DesktopSession
 import com.c0dex.desktop.ui.chooseFile
@@ -52,6 +53,12 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
     //val vaultName = prefs.vaultPath?.let { Path.of(it).fileName.toString() }
     val vaultName = prefs.vaultPath
     val sync = remember { DesktopSync(session) }
+
+    // D-036: уплотнение tombstone-ов
+    val repo = remember { DesktopRepository(session) }
+    var tombstones by remember { mutableStateOf(repo.compactableCount()) }
+    var showCompact by remember { mutableStateOf(false) }
+    var compactMsg by remember { mutableStateOf<String?>(null) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -109,6 +116,12 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
         }) { Text("Слить конфликт-копию…") }
         if (mergeMsg != null) Text(mergeMsg!!, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+        // D-036: обслуживание сейфа — ручное уплотнение старых меток удаления
+        Text("Обслуживание", style = MaterialTheme.typography.titleMedium)
+        Text("Меток удаления: $tombstones", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { showCompact = true }, enabled = tombstones > 0) { Text("Уплотнить сейф") }
+        if (compactMsg != null) Text(compactMsg!!, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
         Spacer(Modifier.height(8.dp))
 
         //Button(onClick = onBack) { Text("← Назад") }
@@ -143,4 +156,32 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
             dismissButton = { TextButton(onClick = { showMaster = false }) { Text("Отмена") } }
         )
     }   // <-- закрывающая скобка if, её раньше не было
+
+    // D-036: подтверждение уплотнения; DisposableEffect — сосед AlertDialog (D-031)
+    if (showCompact) {
+        DisposableEffect(Unit) { session.beginDialog(); onDispose { session.endDialog() } }
+        AlertDialog(
+            onDismissRequest = { showCompact = false },
+            title = { Text("Уплотнить сейф?") },
+            text = {
+                Text(
+                    "Будет физически удалено $tombstones меток удаления старше 90 дней. " +
+                            "Сами пароли не затрагиваются. Перед уплотнением желательно синкнуть оба устройства."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val n = repo.compactTombstones()
+                    compactMsg = when {
+                        n < 0 -> "Не удалось записать результат"
+                        n == 0 -> "Нечего уплотнять"
+                        else -> "Удалено меток: $n"
+                    }
+                    tombstones = repo.compactableCount()
+                    showCompact = false
+                }) { Text("Уплотнить") }
+            },
+            dismissButton = { TextButton(onClick = { showCompact = false }) { Text("Отмена") } }
+        )
+    }
 }

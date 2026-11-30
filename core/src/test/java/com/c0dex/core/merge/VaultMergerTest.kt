@@ -128,4 +128,46 @@ class VaultMergerTest {
         val corrupt = good.copy(ct = good.ct.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() })
         assertFalse(VaultMerger.isForeign(dek, container(listOf(corrupt, env("y", 5)))))
     }
+
+    // ===== D-036 =====
+    private val now = 200_000_000_000L
+    private val ancient = now - VaultMerger.TOMBSTONE_HORIZON_MS - 1
+
+    @Test fun compactRemovesOldTombstone() {
+        val c = container(listOf(env("x", ancient, deleted = true), env("y", now)))
+        assertEquals(listOf("y"), ids(VaultMerger.compact(dek, c, now)))
+    }
+    @Test fun compactKeepsFreshTombstone() {
+        val c = container(listOf(env("x", now - 1000, deleted = true)))
+        assertEquals(listOf("x"), ids(VaultMerger.compact(dek, c, now)))
+    }
+    @Test fun compactKeepsOldLiveRecord() {
+        val c = container(listOf(env("x", ancient)))
+        assertEquals(listOf("x"), ids(VaultMerger.compact(dek, c, now)))
+    }
+    @Test fun compactKeepsUnreadableRecord() {
+        val good = env("x", ancient, deleted = true)
+        val bad = good.copy(ct = good.ct.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() })
+        assertEquals(listOf("x"), ids(VaultMerger.compact(dek, container(listOf(bad)), now)))
+    }
+    @Test fun compactIsIdempotent() {
+        val c = container(listOf(env("x", ancient, deleted = true), env("y", now)))
+        val once = VaultMerger.compact(dek, c, now)
+        assertEquals(ids(once), ids(VaultMerger.compact(dek, once, now)))
+        assertEquals(0, VaultMerger.countCompactable(dek, once, now))
+    }
+    @Test fun compactKeepsHeaderAndCount() {
+        val c = container(listOf(env("x", ancient, deleted = true)))
+        assertEquals(1, VaultMerger.countCompactable(dek, c, now))
+        val r = VaultMerger.compact(dek, c, now)
+        assertTrue(c.kdf.salt.contentEquals(r.kdf.salt))
+        assertEquals(c.wraps.size, r.wraps.size)
+    }
+    /** Принятый риск: слияние со СТАРОЙ копией, где запись ещё жива, воскрешает её. */
+    @Test fun mergeWithStaleLiveCopyResurrectsAfterCompact() {
+        val compacted = VaultMerger.compact(dek, container(listOf(env("x", ancient, deleted = true))), now)
+        val stale = container(listOf(env("x", ancient)))
+        val m = VaultMerger.merge(dek, compacted, stale)
+        assertTrue(!ContainerCodec.openPayload(dek, m.records[0])!!.deleted)
+    }
 }

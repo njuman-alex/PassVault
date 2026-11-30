@@ -61,4 +61,22 @@ object VaultMerger {
         }
         return x.size - y.size
     }
+
+    // ===== D-036: compaction tombstone-ов =====
+
+    /** Метка удаления старше горизонта считается безопасно вычищаемой (90 дней). */
+    const val TOMBSTONE_HORIZON_MS = 90L * 24 * 60 * 60 * 1000
+
+    private fun isCompactable(dek: ByteArray, env: RecordEnvelope, now: Long): Boolean {
+        val p = ContainerCodec.openPayload(dek, env) ?: return false   // нечитаемое не трогаем
+        return p.deleted && now - p.updatedAt > TOMBSTONE_HORIZON_MS
+    }
+
+    /** Сколько старых меток можно вычистить — для превью в UI. */
+    fun countCompactable(dek: ByteArray, c: VaultContainer, now: Long = System.currentTimeMillis()): Int =
+        c.records.count { isCompactable(dek, it, now) }
+
+    /** Убирает только старые tombstone-ы: живые записи, kdf и wraps не трогаются, порядок по id сохраняется. */
+    fun compact(dek: ByteArray, c: VaultContainer, now: Long = System.currentTimeMillis()): VaultContainer =
+        VaultContainer(c.kdf, c.wraps, c.records.filterNot { isCompactable(dek, it, now) })
 }

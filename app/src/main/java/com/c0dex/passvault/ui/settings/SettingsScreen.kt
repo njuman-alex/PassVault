@@ -45,6 +45,7 @@ import androidx.documentfile.provider.DocumentFile
 import com.c0dex.passvault.data.SettingsPrefs
 import com.c0dex.passvault.data.SyncHelper
 import com.c0dex.passvault.data.VaultFileStore
+import com.c0dex.passvault.data.VaultRepository   // D-036
 import com.c0dex.passvault.session.SessionManager
 import com.c0dex.passvault.ui.theme.PassVaultTheme
 
@@ -53,7 +54,9 @@ data class SettingsUiState(
     val clipboardSeconds: Int = 30,
     val graceSeconds: Int = 0,
     val vaultName: String? = null,
-    val mergeMsg: String? = null
+    val mergeMsg: String? = null,
+    val tombstones: Int = 0,          // D-036
+    val compactMsg: String? = null    // D-036
 )
 
 private val IDLE_PRESETS = listOf(1, 5, 15, 30, 60, 0)
@@ -70,7 +73,8 @@ fun SettingsContent(
     onLock: () -> Unit,
     onChangeVault: () -> Unit,
     onBack: () -> Unit,
-    onMergeConflict: () -> Unit = {}
+    onMergeConflict: () -> Unit = {},
+    onCompact: () -> Unit = {}   // D-036
 ) {
     Scaffold(
         topBar = {
@@ -118,6 +122,14 @@ fun SettingsContent(
             if (state.mergeMsg != null) {
                 Text(state.mergeMsg, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+
+            // D-036: обслуживание сейфа — ручное уплотнение старых меток удаления
+            Text("Обслуживание", style = MaterialTheme.typography.titleMedium)
+            Text("Меток удаления: ${state.tombstones}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = onCompact, enabled = state.tombstones > 0) { Text("Уплотнить сейф") }
+            if (state.compactMsg != null) {
+                Text(state.compactMsg, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -140,6 +152,13 @@ fun SettingsScreen(
 
     val sync = remember { SyncHelper(session, store) }
     var mergeMsg by remember { mutableStateOf<String?>(null) }
+
+    // D-036: уплотнение tombstone-ов
+    val repo = remember { VaultRepository(session) }
+    var tombstones by remember { mutableStateOf(repo.compactableCount()) }
+    var showCompact by remember { mutableStateOf(false) }
+    var compactMsg by remember { mutableStateOf<String?>(null) }
+
     val pickConflict = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         // было: session.endExternalActivity()
         // было: session.notePickerReturned()   // D-023: и выбор, и отмена = «пикер вернулся»
@@ -157,6 +176,7 @@ fun SettingsScreen(
     }
     val context = LocalContext.current
 
+
     SettingsContent(
         state = SettingsUiState(
             idleMinutes = idleMin,
@@ -167,7 +187,9 @@ fun SettingsScreen(
                 val u = Uri.parse(s)
                 DocumentFile.fromSingleUri(context, u)?.name ?: u.lastPathSegment
             },
-            mergeMsg = mergeMsg
+            mergeMsg = mergeMsg,
+            tombstones = tombstones,     // D-036
+            compactMsg = compactMsg      // D-036
         ),
         onIdle = { idleMin = it; prefs.idleTimeoutMs = it * 60_000L; session.touch() },
         onClipboard = { clipSec = it; prefs.clipboardTimeoutMs = it * 1_000L; session.touch() },
@@ -177,7 +199,8 @@ fun SettingsScreen(
         onChangeVault = { prefs.vaultUri = null; session.lock() },
         onBack = onBack,
         //onMergeConflict = { pickConflict.launch(arrayOf("*/*")) }
-        onMergeConflict = { session.beginExternalActivity(); pickConflict.launch(arrayOf("*/*")) }
+        onMergeConflict = { session.beginExternalActivity(); pickConflict.launch(arrayOf("*/*")) },
+        onCompact = { showCompact = true }   // D-036
     )
 
     if (showMaster) {
@@ -189,9 +212,11 @@ fun SettingsScreen(
                 Column {
                     Text("Записи не перешифровываются — меняется только обёртка ключа.", style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = newM, onValueChange = { newM = it; masterError = null }, label = { Text("Новый мастер-пароль") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    // было: onValueChange = { newM = it; masterError = null }
+                    OutlinedTextField(value = newM, onValueChange = { newM = it; masterError = null; session.touch() }, label = { Text("Новый мастер-пароль") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())   // D-036: паритет с десктопом
                     Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(value = confM, onValueChange = { confM = it; masterError = null }, label = { Text("Повторите") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+                    // было: onValueChange = { confM = it; masterError = null }
+                    OutlinedTextField(value = confM, onValueChange = { confM = it; masterError = null; session.touch() }, label = { Text("Повторите") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())   // D-036
                     if (masterError != null) Text(masterError!!, color = MaterialTheme.colorScheme.error)
                 }
             },
@@ -204,6 +229,34 @@ fun SettingsScreen(
                 }, enabled = newM.isNotEmpty() && confM.isNotEmpty()) { Text("Сменить") }
             },
             dismissButton = { TextButton(onClick = { showMaster = false }) { Text("Отмена") } }
+        )
+    }
+
+    // D-036: подтверждение уплотнения; DisposableEffect — сосед AlertDialog, не его аргумент (D-031)
+    if (showCompact) {
+        DisposableEffect(Unit) { session.beginDialog(); onDispose { session.endDialog() } }
+        AlertDialog(
+            onDismissRequest = { showCompact = false },
+            title = { Text("Уплотнить сейф?") },
+            text = {
+                Text(
+                    "Будет физически удалено $tombstones меток удаления старше 90 дней. " +
+                            "Сами пароли не затрагиваются. Перед уплотнением желательно синкнуть оба устройства."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val n = repo.compactTombstones()
+                    compactMsg = when {
+                        n < 0 -> "Не удалось записать результат"
+                        n == 0 -> "Нечего уплотнять"
+                        else -> "Удалено меток: $n"
+                    }
+                    tombstones = repo.compactableCount()
+                    showCompact = false
+                }) { Text("Уплотнить") }
+            },
+            dismissButton = { TextButton(onClick = { showCompact = false }) { Text("Отмена") } }
         )
     }
 }
