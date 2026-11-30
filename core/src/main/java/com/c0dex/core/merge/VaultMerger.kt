@@ -66,6 +66,10 @@ object VaultMerger {
 
     /** Метка удаления старше горизонта считается безопасно вычищаемой (90 дней). */
     const val TOMBSTONE_HORIZON_MS = 90L * 24 * 60 * 60 * 1000
+    /** Всего читаемых меток удаления (для UI), независимо от возраста. */
+
+    fun tombstoneCount(dek: ByteArray, c: VaultContainer): Int =
+        c.records.count { ContainerCodec.openPayload(dek, it)?.deleted == true }
 
     private fun isCompactable(dek: ByteArray, env: RecordEnvelope, now: Long): Boolean {
         val p = ContainerCodec.openPayload(dek, env) ?: return false   // нечитаемое не трогаем

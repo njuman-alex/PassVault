@@ -56,6 +56,7 @@ data class SettingsUiState(
     val vaultName: String? = null,
     val mergeMsg: String? = null,
     val tombstones: Int = 0,          // D-036
+    val tombstonesTotal: Int = 0,
     val compactMsg: String? = null    // D-036
 )
 
@@ -125,7 +126,8 @@ fun SettingsContent(
 
             // D-036: обслуживание сейфа — ручное уплотнение старых меток удаления
             Text("Обслуживание", style = MaterialTheme.typography.titleMedium)
-            Text("Меток удаления: ${state.tombstones}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // было: Text("Меток удаления: ${state.tombstones}", ...)
+            Text("Меток удаления: ${state.tombstonesTotal} (к уплотнению: ${state.tombstones})", color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = onCompact, enabled = state.tombstones > 0) { Text("Уплотнить сейф") }
             if (state.compactMsg != null) {
                 Text(state.compactMsg, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -156,6 +158,7 @@ fun SettingsScreen(
     // D-036: уплотнение tombstone-ов
     val repo = remember { VaultRepository(session) }
     var tombstones by remember { mutableStateOf(repo.compactableCount()) }
+    val tombstonesTotal by remember { mutableStateOf(repo.tombstoneCount()) }
     var showCompact by remember { mutableStateOf(false) }
     var compactMsg by remember { mutableStateOf<String?>(null) }
 
@@ -189,6 +192,7 @@ fun SettingsScreen(
             },
             mergeMsg = mergeMsg,
             tombstones = tombstones,     // D-036
+            tombstonesTotal = tombstonesTotal,
             compactMsg = compactMsg      // D-036
         ),
         onIdle = { idleMin = it; prefs.idleTimeoutMs = it * 60_000L; session.touch() },

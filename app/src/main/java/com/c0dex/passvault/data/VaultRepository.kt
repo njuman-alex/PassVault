@@ -55,6 +55,11 @@ class VaultRepository(private val session: SessionManager) {
     fun get(id: String): RecordView? = list().firstOrNull { it.id == id }
 
     /** D-036: сколько старых меток удаления можно вычистить. */
+    fun tombstoneCount(): Int = session.withDek { dek ->
+        val c = session.currentContainer() ?: return@withDek 0
+        VaultMerger.tombstoneCount(dek, c)
+    } ?: 0
+
     fun compactableCount(): Int = session.withDek { dek ->
         val c = session.currentContainer() ?: return@withDek 0
         VaultMerger.countCompactable(dek, c)

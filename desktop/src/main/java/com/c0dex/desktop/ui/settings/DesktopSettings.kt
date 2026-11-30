@@ -57,6 +57,7 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
     // D-036: уплотнение tombstone-ов
     val repo = remember { DesktopRepository(session) }
     var tombstones by remember { mutableStateOf(repo.compactableCount()) }
+    var tombstonesTotal by remember {mutableStateOf(repo.tombstoneCount()) }
     var showCompact by remember { mutableStateOf(false) }
     var compactMsg by remember { mutableStateOf<String?>(null) }
 
@@ -118,7 +119,8 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
 
         // D-036: обслуживание сейфа — ручное уплотнение старых меток удаления
         Text("Обслуживание", style = MaterialTheme.typography.titleMedium)
-        Text("Меток удаления: $tombstones", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // было: Text("Меток удаления: ${state.tombstones}", ...)
+        Text("Меток удаления: $tombstonesTotal (к уплотнению: $tombstones)", color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(onClick = { showCompact = true }, enabled = tombstones > 0) { Text("Уплотнить сейф") }
         if (compactMsg != null) Text(compactMsg!!, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
