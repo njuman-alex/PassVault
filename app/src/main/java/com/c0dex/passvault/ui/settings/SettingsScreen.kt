@@ -33,6 +33,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -143,9 +144,9 @@ fun SettingsScreen(
     prefs: SettingsPrefs,
     onBack: () -> Unit
 ) {
-    var idleMin by remember { mutableStateOf((prefs.idleTimeoutMs / 60_000).toInt()) }
-    var clipSec by remember { mutableStateOf((prefs.clipboardTimeoutMs / 1_000).toInt()) }
-    var graceSec by remember { mutableStateOf((prefs.backgroundGraceMs / 1_000).toInt()) }
+    var idleMin by remember { mutableIntStateOf((prefs.idleTimeoutMs / 60_000).toInt()) }
+    var clipSec by remember { mutableIntStateOf((prefs.clipboardTimeoutMs / 1_000).toInt()) }
+    var graceSec by remember { mutableIntStateOf((prefs.backgroundGraceMs / 1_000).toInt()) }
 
     var showMaster by remember { mutableStateOf(false) }
     var newM by remember { mutableStateOf("") }
@@ -157,8 +158,8 @@ fun SettingsScreen(
 
     // D-036: уплотнение tombstone-ов
     val repo = remember { VaultRepository(session) }
-    var tombstones by remember { mutableStateOf(repo.compactableCount()) }
-    val tombstonesTotal by remember { mutableStateOf(repo.tombstoneCount()) }
+    var tombstones by remember { mutableIntStateOf(repo.compactableCount()) }
+    var tombstonesTotal by remember { mutableIntStateOf(repo.tombstoneCount()) }
     var showCompact by remember { mutableStateOf(false) }
     var compactMsg by remember { mutableStateOf<String?>(null) }
 
@@ -257,6 +258,7 @@ fun SettingsScreen(
                         else -> "Удалено меток: $n"
                     }
                     tombstones = repo.compactableCount()
+                    tombstonesTotal = repo.tombstoneCount()   // D-036-fix: общий счётчик не залипает
                     showCompact = false
                 }) { Text("Уплотнить") }
             },

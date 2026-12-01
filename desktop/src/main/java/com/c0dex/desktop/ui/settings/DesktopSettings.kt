@@ -180,6 +180,7 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
                         else -> "Удалено меток: $n"
                     }
                     tombstones = repo.compactableCount()
+                    tombstonesTotal = repo.tombstoneCount()   // D-036-fix
                     showCompact = false
                 }) { Text("Уплотнить") }
             },
