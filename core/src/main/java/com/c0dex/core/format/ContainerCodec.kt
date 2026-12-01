@@ -28,7 +28,7 @@ object ContainerCodec {
     const val MAX_CONTAINER_CHARS = 64 * 1024 * 1024
 
     // D-029: байтовый кап для платформенного чтения (UTF-8 worst case = 4 байта/символ)
-    const val MAX_CONTAINER_BYTES = MAX_CONTAINER_CHARS * 4
+    //const val MAX_CONTAINER_BYTES = MAX_CONTAINER_CHARS * 4
     // D-032: практический кап чтения (сейв на 100k записей ≪ 16 MiB); форматный worst-case ниже
     const val MAX_READ_BYTES = 16 * 1024 * 1024
     private const val MAX_WRAPS = 8
@@ -286,29 +286,6 @@ object ContainerCodec {
         return result
     }
 
-    /*
-    // СТАРАЯ ВЕРСИЯ serialize() — без проверки модели и размера результата.
-
-    fun serialize(c: VaultContainer): String = json.encodeToString(
-        ContainerJson(
-            magic = MAGIC,
-            formatVersion = VERSION,
-            kdf = KdfJson(
-                KDF_ALG,
-                c.kdf.memoryKiB,
-                c.kdf.iterations,
-                c.kdf.parallelism,
-                b64(c.kdf.salt)
-            ),
-            wraps = c.wraps.map {
-                WrapJson(it.type, b64(it.iv), b64(it.ct))
-            },
-            records = c.records.map {
-                EnvelopeJson(it.id, b64(it.iv), b64(it.ct))
-            }
-        )
-    )
-    */
 
     fun parse(text: String): VaultContainer {
         // Нельзя отдавать JSON-декодеру вход, который платформенный слой не сможет прочитать.
@@ -469,43 +446,6 @@ object ContainerCodec {
         )
     }
 
-    /*
-    // СТАРАЯ ВЕРСИЯ parse() — оставлена для сравнения.
-
-    fun parse(text: String): VaultContainer {
-        val w = json.decodeFromString(ContainerJson.serializer(), text)
-
-        require(w.magic == MAGIC) { "bad magic: ${w.magic}" }
-        require(w.formatVersion == VERSION) { "bad version: ${w.formatVersion}" }
-        require(w.kdf.alg == KDF_ALG) { "bad kdf alg: ${w.kdf.alg}" }
-
-        val salt = unb64(w.kdf.salt)
-        require(salt.size == 16) { "bad salt size: ${salt.size}" }
-
-        require(w.wraps.isNotEmpty()) { "no wraps" }
-
-        val records = w.records.map {
-            RecordEnvelope(it.id, unb64(it.iv), unb64(it.ct))
-        }
-
-        require(records.map { it.id }.distinct().size == records.size) {
-            "duplicate record ids"
-        }
-
-        return VaultContainer(
-            kdf = KdfConfig(
-                w.kdf.memoryKiB,
-                w.kdf.iterations,
-                w.kdf.parallelism,
-                salt
-            ),
-            wraps = w.wraps.map {
-                KeyHierarchy.Wrap(it.type, unb64(it.iv), unb64(it.ct))
-            },
-            records = records
-        )
-    }
-    */
 
     // ===== payload записи =====
 
@@ -608,65 +548,6 @@ object ContainerCodec {
             pt.fill(0)
         }
     }
-
-    /*
-    // СТАРАЯ ВЕРСИЯ sealPayload() — plaintext не очищался.
-
-    fun sealPayload(
-        dek: ByteArray,
-        id: String,
-        payload: RecordPayload
-    ): RecordEnvelope {
-        val pt = json.encodeToString(
-            PayloadJson(
-                payload.description,
-                payload.password,
-                payload.createdAt,
-                payload.updatedAt,
-                payload.deleted,
-                payload.login
-            )
-        ).toByteArray(Charsets.UTF_8)
-
-        val enc = AesGcm.encrypt(
-            dek,
-            pt,
-            id.toByteArray(Charsets.UTF_8)
-        )
-
-        return RecordEnvelope(id, enc.iv, enc.ciphertext)
-    }
-
-    // СТАРАЯ ВЕРСИЯ openPayload() — plaintext не очищался.
-
-    fun openPayload(dek: ByteArray, env: RecordEnvelope): RecordPayload? {
-        val pt = AesGcm.decrypt(
-            dek,
-            env.iv,
-            env.ct,
-            env.id.toByteArray(Charsets.UTF_8)
-        ) ?: return null
-
-        return try {
-            val p = json.decodeFromString(
-                PayloadJson.serializer(),
-                String(pt, Charsets.UTF_8)
-            )
-
-            RecordPayload(
-                p.description,
-                p.password,
-                p.createdAt,
-                p.updatedAt,
-                p.deleted,
-                p.login
-            )
-
-        } catch (e: Exception) {
-            null
-        }
-    }
-    */
 
     // ===== Base64 =====
 
