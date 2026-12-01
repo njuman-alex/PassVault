@@ -67,10 +67,20 @@ class VaultRepository(private val session: SessionManager) {
 
     /** D-036: ручное уплотнение. n = удалено меток, 0 = нечего, -1 = отказ записи. */
     fun compactTombstones(): Int {
+        // было:
+        // val c = session.currentContainer() ?: return -1
+        // val n = compactableCount()
+        // if (n == 0) return 0
+        // val compacted = session.withDek { VaultMerger.compact(it, c) } ?: return -1
+        // return if (session.replaceContainer(compacted)) n else -1
         val c = session.currentContainer() ?: return -1
-        val n = compactableCount()
-        if (n == 0) return 0
+        if (compactableCount() == 0) return 0
+        val before = tombstoneCount()
         val compacted = session.withDek { VaultMerger.compact(it, c) } ?: return -1
-        return if (session.replaceContainer(compacted)) n else -1
+        if (!session.replaceContainer(compacted)) return -1
+        // D-036-fix: merge-before-write мог вернуть метки с диска — мерим факт, не превью.
+        // after читается из уже обновлённого контейнера сессии; clamp от отрицательных,
+        // если merge принёс больше чужих меток, чем мы вычистили.
+        return (before - tombstoneCount()).coerceAtLeast(0)
     }
 }
