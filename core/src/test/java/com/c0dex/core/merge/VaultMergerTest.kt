@@ -170,4 +170,54 @@ class VaultMergerTest {
         val m = VaultMerger.merge(dek, compacted, stale)
         assertTrue(!ContainerCodec.openPayload(dek, m.records[0])!!.deleted)
     }
+
+    // ===== D-037 =====
+    @Test fun previewDisjointCountsAdded() {
+        val p = VaultMerger.preview(dek, container(listOf(env("a", 10))), container(listOf(env("b", 10))))
+        assertEquals(1, p.added); assertEquals(1, p.unchanged); assertEquals(0, p.rows.size)
+    }
+    @Test fun previewCountsUpdateAndRemove() {
+        val a = container(listOf(env("x", 10), env("y", 10)))
+        val b = container(listOf(env("x", 20), env("y", 20, deleted = true)))
+        val p = VaultMerger.preview(dek, a, b)
+        assertEquals(1, p.updated); assertEquals(1, p.removed); assertEquals(2, p.changed)
+        assertEquals(2, p.rows.size)
+    }
+    @Test fun previewLocalWins() {
+        val p = VaultMerger.preview(dek, container(listOf(env("x", 30))), container(listOf(env("x", 20))))
+        assertEquals(1, p.localWins); assertEquals(0, p.changed)
+        assertEquals(VaultMerger.Side.LOCAL, p.rows[0].winner)
+    }
+    @Test fun previewIdenticalIsUnchanged() {
+        val c = container(listOf(env("x", 10)))
+        val p = VaultMerger.preview(dek, c, c)
+        assertEquals(1, p.unchanged); assertEquals(0, p.rows.size)
+    }
+    @Test fun previewTombstoneOnlyFromOtherIsInvisible() {
+        val p = VaultMerger.preview(dek, container(emptyList()), container(listOf(env("x", 10, deleted = true))))
+        assertEquals(0, p.added); assertEquals(1, p.unchanged)
+    }
+    @Test fun previewUnreadableCounted() {
+        val good = env("x", 10)
+        val bad = good.copy(ct = good.ct.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() })
+        val p = VaultMerger.preview(dek, container(listOf(good)), container(listOf(bad)))
+        assertEquals(1, p.unreadable)
+        assertEquals(VaultMerger.Side.LOCAL, p.rows[0].winner)
+    }
+    /** Зеркальность: что у нас «применится», с той стороны — «наша новее». */
+    @Test fun previewMirrorInvariant() {
+        val a = container(listOf(env("x", 10), env("y", 40)))
+        val b = container(listOf(env("x", 20), env("y", 30)))
+        val ab = VaultMerger.preview(dek, a, b)
+        val ba = VaultMerger.preview(dek, b, a)
+        assertEquals(ab.updated + ab.removed, ba.localWins)
+        assertEquals(ab.localWins, ba.updated + ba.removed)
+    }
+    @Test fun previewDoesNotMutate() {
+        val a = container(listOf(env("x", 10)))
+        val b = container(listOf(env("x", 20)))
+        val before = ids(a) to ids(b)
+        VaultMerger.preview(dek, a, b)
+        assertEquals(before.first, ids(a)); assertEquals(before.second, ids(b))
+    }
 }

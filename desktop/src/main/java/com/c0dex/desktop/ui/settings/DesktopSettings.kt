@@ -32,6 +32,12 @@ import com.c0dex.desktop.data.DesktopRepository   // D-036
 import com.c0dex.desktop.data.DesktopSync
 import com.c0dex.desktop.session.DesktopSession
 import com.c0dex.desktop.ui.chooseFile
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
+import com.c0dex.core.merge.VaultMerger
+import com.c0dex.core.util.TimeFormat
+import java.nio.file.Path
 
 private val IDLE_PRESETS = listOf(1, 5, 15, 30, 60, 0)
 private val CLIP_PRESETS = listOf(10, 30, 60, 0)
@@ -49,6 +55,9 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
     var masterError by remember { mutableStateOf<String?>(null) }
 
     var mergeMsg by remember { mutableStateOf<String?>(null) }
+    // D-037: превью слияния
+    var pendingPath by remember { mutableStateOf<Path?>(null) }
+    var mergePreview by remember { mutableStateOf<VaultMerger.MergePreview?>(null) }
 
     //val vaultName = prefs.vaultPath?.let { Path.of(it).fileName.toString() }
     val vaultName = prefs.vaultPath
@@ -106,13 +115,12 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
         OutlinedButton(onClick = {
             // было: val p = chooseFile(save = false) ?: return@OutlinedButton
             val p = session.withFileDialog { chooseFile(save = false) } ?: return@OutlinedButton
-            mergeMsg = when (sync.mergeConflict(p)) {
-                DesktopSync.Result.Ok -> "Слито успешно ✓"
-                DesktopSync.Result.Locked -> "Сначала разблокируйте vault"
-                DesktopSync.Result.ReadFail -> "Не удалось прочитать копию"
-                DesktopSync.Result.ParseFail -> "Копия повреждена или не .qdex"
-                DesktopSync.Result.ForeignFile -> "Копия из другого сейфа или все записи битые"
-                DesktopSync.Result.WriteFail -> "Не удалось записать результат"
+            when (val r = sync.previewConflict(p)) {   // D-037
+                is DesktopSync.PreviewResult.Ready -> { pendingPath = p; mergePreview = r.preview }
+                DesktopSync.PreviewResult.Locked -> mergeMsg = "Сначала разблокируйте vault"
+                DesktopSync.PreviewResult.ReadFail -> mergeMsg = "Не удалось прочитать копию"
+                DesktopSync.PreviewResult.ParseFail -> mergeMsg = "Копия повреждена или не .qdex"
+                DesktopSync.PreviewResult.ForeignFile -> mergeMsg = "Копия из другого сейфа или все записи битые"
             }
         }) { Text("Слить конфликт-копию…") }
         if (mergeMsg != null) Text(mergeMsg!!, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -185,6 +193,60 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
                 }) { Text("Уплотнить") }
             },
             dismissButton = { TextButton(onClick = { showCompact = false }) { Text("Отмена") } }
+        )
+    }
+    // D-037: подтверждение слияния; DisposableEffect — сосед AlertDialog (D-031)
+    val mp = mergePreview
+    if (mp != null) {
+        DisposableEffect(Unit) { session.beginDialog(); onDispose { session.endDialog() } }
+        AlertDialog(
+            onDismissRequest = { mergePreview = null; pendingPath = null },
+            title = { Text("Слить конфликт-копию?") },
+            text = {
+                Column {
+                    Text("Добавится: ${mp.added}   Обновится: ${mp.updated}   Удалится: ${mp.removed}")
+                    Text("Наша сторона новее: ${mp.localWins}   Без изменений: ${mp.unchanged}" +
+                            if (mp.unreadable > 0) "   Битых: ${mp.unreadable}" else "",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (mp.rows.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Спорные записи:", style = MaterialTheme.typography.titleSmall)
+                        LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                            items(mp.rows.take(50), key = { it.id }) { r ->
+                                Column(Modifier.padding(vertical = 4.dp)) {
+                                    Text(r.description, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "${TimeFormat.human(r.localUpdatedAt)} → ${TimeFormat.human(r.otherUpdatedAt)}  " +
+                                                when (r.winner) {
+                                                    VaultMerger.Side.LOCAL -> "остаётся наша"
+                                                    VaultMerger.Side.OTHER -> if (r.deleted) "удалится (копия)" else "победит копия"
+                                                    VaultMerger.Side.UNREADABLE -> "битая запись"
+                                                },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        if (mp.rows.size > 50) Text("…и ещё ${mp.rows.size - 50}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val u = pendingPath
+                    mergeMsg = if (u == null) "Файл не выбран" else when (sync.mergeConflict(u)) {
+                        DesktopSync.Result.Ok -> "Слито успешно ✓"
+                        DesktopSync.Result.Locked -> "Сначала разблокируйте vault"
+                        DesktopSync.Result.ReadFail -> "Не удалось прочитать копию"
+                        DesktopSync.Result.ParseFail -> "Копия повреждена или не .qdex"
+                        DesktopSync.Result.WriteFail -> "Не удалось записать результат"
+                        DesktopSync.Result.ForeignFile -> "Копия из другого сейфа или все записи битые"
+                    }
+                    mergePreview = null; pendingPath = null
+                }, enabled = mp.changed > 0) { Text("Слить") }
+            },
+            dismissButton = { TextButton(onClick = { mergePreview = null; pendingPath = null }) { Text("Отмена") } }
         )
     }
 }

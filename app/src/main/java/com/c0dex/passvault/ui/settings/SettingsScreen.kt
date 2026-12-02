@@ -49,6 +49,11 @@ import com.c0dex.passvault.data.VaultFileStore
 import com.c0dex.passvault.data.VaultRepository   // D-036
 import com.c0dex.passvault.session.SessionManager
 import com.c0dex.passvault.ui.theme.PassVaultTheme
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
+import com.c0dex.core.merge.VaultMerger
+import com.c0dex.core.util.TimeFormat
 
 data class SettingsUiState(
     val idleMinutes: Int = 5,
@@ -155,6 +160,9 @@ fun SettingsScreen(
 
     val sync = remember { SyncHelper(session, store) }
     var mergeMsg by remember { mutableStateOf<String?>(null) }
+    // D-037: превью слияния
+    var pendingUri by remember { mutableStateOf<Uri?>(null) }
+    var mergePreview by remember { mutableStateOf<VaultMerger.MergePreview?>(null) }
 
     // D-036: уплотнение tombstone-ов
     val repo = remember { VaultRepository(session) }
@@ -168,13 +176,12 @@ fun SettingsScreen(
         // было: session.notePickerReturned()   // D-023: и выбор, и отмена = «пикер вернулся»
         // D-023-fix: флаг не нужен, решение принимает onForeground по pickerFlow
         uri?.let {
-            mergeMsg = when (sync.mergeConflict(it)) {
-                SyncHelper.Result.Ok -> "Слито успешно ✓"
-                SyncHelper.Result.Locked -> "Сначала разблокируйте vault"
-                SyncHelper.Result.ReadFail -> "Не удалось прочитать копию"
-                SyncHelper.Result.ParseFail -> "Копия повреждена или не .qdex"
-                SyncHelper.Result.WriteFail -> "Не удалось записать результат"
-                SyncHelper.Result.ForeignFile -> "Копия из другого сейфа или все записи битые"
+            when (val r = sync.previewConflict(it)) {   // D-037: сначала превью
+                is SyncHelper.PreviewResult.Ready -> { pendingUri = it; mergePreview = r.preview }
+                SyncHelper.PreviewResult.Locked -> mergeMsg = "Сначала разблокируйте vault"
+                SyncHelper.PreviewResult.ReadFail -> mergeMsg = "Не удалось прочитать копию"
+                SyncHelper.PreviewResult.ParseFail -> mergeMsg = "Копия повреждена или не .qdex"
+                SyncHelper.PreviewResult.ForeignFile -> mergeMsg = "Копия из другого сейфа или все записи битые"
             }
         }
     }
@@ -263,6 +270,60 @@ fun SettingsScreen(
                 }) { Text("Уплотнить") }
             },
             dismissButton = { TextButton(onClick = { showCompact = false }) { Text("Отмена") } }
+        )
+    }
+    // D-037: подтверждение слияния; DisposableEffect — сосед AlertDialog (D-031)
+    val mp = mergePreview
+    if (mp != null) {
+        DisposableEffect(Unit) { session.beginDialog(); onDispose { session.endDialog() } }
+        AlertDialog(
+            onDismissRequest = { mergePreview = null; pendingUri = null },
+            title = { Text("Слить конфликт-копию?") },
+            text = {
+                Column {
+                    Text("Добавится: ${mp.added}   Обновится: ${mp.updated}   Удалится: ${mp.removed}")
+                    Text("Наша сторона новее: ${mp.localWins}   Без изменений: ${mp.unchanged}" +
+                            if (mp.unreadable > 0) "   Битых: ${mp.unreadable}" else "",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (mp.rows.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Спорные записи:", style = MaterialTheme.typography.titleSmall)
+                        LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                            items(mp.rows.take(50), key = { it.id }) { r ->
+                                Column(Modifier.padding(vertical = 4.dp)) {
+                                    Text(r.description, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "${TimeFormat.human(r.localUpdatedAt)} → ${TimeFormat.human(r.otherUpdatedAt)}  " +
+                                                when (r.winner) {
+                                                    VaultMerger.Side.LOCAL -> "остаётся наша"
+                                                    VaultMerger.Side.OTHER -> if (r.deleted) "удалится (копия)" else "победит копия"
+                                                    VaultMerger.Side.UNREADABLE -> "битая запись"
+                                                },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        if (mp.rows.size > 50) Text("…и ещё ${mp.rows.size - 50}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val u = pendingUri
+                    mergeMsg = if (u == null) "Файл не выбран" else when (sync.mergeConflict(u)) {
+                        SyncHelper.Result.Ok -> "Слито успешно ✓"
+                        SyncHelper.Result.Locked -> "Сначала разблокируйте vault"
+                        SyncHelper.Result.ReadFail -> "Не удалось прочитать копию"
+                        SyncHelper.Result.ParseFail -> "Копия повреждена или не .qdex"
+                        SyncHelper.Result.WriteFail -> "Не удалось записать результат"
+                        SyncHelper.Result.ForeignFile -> "Копия из другого сейфа или все записи битые"
+                    }
+                    mergePreview = null; pendingUri = null
+                }, enabled = mp.changed > 0) { Text("Слить") }
+            },
+            dismissButton = { TextButton(onClick = { mergePreview = null; pendingUri = null }) { Text("Отмена") } }
         )
     }
 }

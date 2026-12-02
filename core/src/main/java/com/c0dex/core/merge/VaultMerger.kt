@@ -3,6 +3,7 @@ package com.c0dex.core.merge
 import com.c0dex.core.format.ContainerCodec
 import com.c0dex.core.format.RecordEnvelope
 import com.c0dex.core.format.VaultContainer
+import com.c0dex.core.format.RecordPayload
 
 /**
  * Слияние контейнеров PMV3 (FORMAT.md §5).
@@ -42,9 +43,21 @@ object VaultMerger {
         return map.values.sortedBy { it.id }
     }
 
-    private fun winner(dek: ByteArray, x: RecordEnvelope, y: RecordEnvelope): RecordEnvelope {
-        val px = ContainerCodec.openPayload(dek, x)
-        val py = ContainerCodec.openPayload(dek, y)
+//    private fun winner(dek: ByteArray, x: RecordEnvelope, y: RecordEnvelope): RecordEnvelope {
+//        val px = ContainerCodec.openPayload(dek, x)
+//        val py = ContainerCodec.openPayload(dek, y)
+//        if (px == null && py == null) return x
+//        if (px == null) return y
+//        if (py == null) return x
+//        if (px.updatedAt != py.updatedAt) return if (px.updatedAt > py.updatedAt) x else y
+//        if (px.deleted != py.deleted) return if (px.deleted) x else y
+//        return if (compareUnsigned(x.ct, y.ct) >= 0) x else y
+//    }
+
+    private fun winner(dek: ByteArray, x: RecordEnvelope, y: RecordEnvelope): RecordEnvelope =
+        winnerOf(ContainerCodec.openPayload(dek, x), ContainerCodec.openPayload(dek, y), x, y)
+
+    private fun winnerOf(px: RecordPayload?, py: RecordPayload?, x: RecordEnvelope, y: RecordEnvelope): RecordEnvelope {
         if (px == null && py == null) return x
         if (px == null) return y
         if (py == null) return x
@@ -83,4 +96,68 @@ object VaultMerger {
     /** Убирает только старые tombstone-ы: живые записи, kdf и wraps не трогаются, порядок по id сохраняется. */
     fun compact(dek: ByteArray, c: VaultContainer, now: Long = System.currentTimeMillis()): VaultContainer =
         VaultContainer(c.kdf, c.wraps, c.records.filterNot { isCompactable(dek, it, now) })
+
+    // ===== D-037: превью слияния (чистое, ничего не пишет) =====
+
+    enum class Side { LOCAL, OTHER, UNREADABLE }
+
+    data class ConflictRow(
+        val id: String,
+        val description: String,
+        val localUpdatedAt: Long,
+        val otherUpdatedAt: Long,
+        val winner: Side,
+        val deleted: Boolean
+    )
+
+    data class MergePreview(
+        val added: Int = 0,
+        val updated: Int = 0,
+        val removed: Int = 0,
+        val localWins: Int = 0,
+        val unchanged: Int = 0,
+        val unreadable: Int = 0,
+        val rows: List<ConflictRow> = emptyList()
+    ) {
+        val changed: Int get() = added + updated + removed
+    }
+
+    /** Одна расшифровка на запись на сторону; результат merge не меняет и файл не трогает. */
+    fun preview(dek: ByteArray, a: VaultContainer, b: VaultContainer): MergePreview {
+        val ea = a.records.associateBy { it.id }
+        val eb = b.records.associateBy { it.id }
+        val pa = ea.mapValues { ContainerCodec.openPayload(dek, it.value) }
+        val pb = eb.mapValues { ContainerCodec.openPayload(dek, it.value) }
+        var added = 0; var updated = 0; var removed = 0
+        var localWins = 0; var unchanged = 0; var unreadable = 0
+        val rows = mutableListOf<ConflictRow>()
+
+        for (id in (ea.keys + eb.keys).distinct()) {
+            val x = ea[id]; val y = eb[id]
+            val px = pa[id]; val py = pb[id]
+            if (x == null) {                       // id только в копии
+                when {
+                    py == null -> unreadable++
+                    py.deleted -> unchanged++      // метка придёт, в списке ничего не появится
+                    else -> added++
+                }
+                continue
+            }
+            if (y == null) { unchanged++; continue }   // только у нас — остаётся
+            if (x.iv.contentEquals(y.iv) && x.ct.contentEquals(y.ct)) { unchanged++; continue }
+            if (px == null || py == null) {
+                unreadable++
+                val w = when { px == null && py == null -> Side.UNREADABLE; px == null -> Side.OTHER; else -> Side.LOCAL }
+                val known = px ?: py
+                rows += ConflictRow(id, known?.description ?: "—", px?.updatedAt ?: 0L, py?.updatedAt ?: 0L, w, known?.deleted ?: false)
+                continue
+            }
+            val otherWins = winnerOf(px, py, x, y) === y
+            if (otherWins) { if (py.deleted) removed++ else updated++ } else localWins++
+            val w = if (otherWins) py else px
+            rows += ConflictRow(id, w.description, px.updatedAt, py.updatedAt, if (otherWins) Side.OTHER else Side.LOCAL, w.deleted)
+        }
+        return MergePreview(added, updated, removed, localWins, unchanged, unreadable,
+            rows.sortedWith(compareBy({ it.description.lowercase() }, { it.id })))
+    }
 }
