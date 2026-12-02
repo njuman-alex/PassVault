@@ -109,7 +109,7 @@ fun LockScreenContent(
                 )
                 if (state.master.isEmpty()) {
                     Text(
-                        if (state.creating) "Придумайте мастер-пароль — он не хранится нигде" else "Введите мастер-пароль",
+                        if (state.creating) "Придумай мастер-пароль — он не хранится нигде" else "Введи мастер-пароль",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -119,7 +119,7 @@ fun LockScreenContent(
                     OutlinedTextField(
                         value = state.confirm,
                         onValueChange = onConfirmChange,
-                        label = { Text("Повторите мастер-пароль") },
+                        label = { Text("Повтори мастер-пароль") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         enabled = !state.busy,
@@ -145,13 +145,13 @@ fun LockScreenContent(
                         onClick = onCreate,
                         enabled = !state.busy && state.master.isNotEmpty() && state.confirm.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (state.busy) "Создаём сейф…" else "Создать сейф") }
+                    ) { Text(if (state.busy) "Создаю сейф…" else "Создать сейф") }
                 } else {
                     Button(
                         onClick = onUnlock,
                         enabled = !state.busy && state.master.isNotEmpty() && state.hasVaultFile,
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (state.busy) "Проверяем пароль…" else "Разблокировать") }
+                    ) { Text(if (state.busy) "Проверяю пароль…" else "Разблокировать") }
                     Spacer(Modifier.height(24.dp))
                     TextButton(
                         onClick = onPickFile,
@@ -255,7 +255,7 @@ fun LockScreen(session: SessionManager, store: VaultFileStore, prefs: SettingsPr
                     }
                     is SessionManager.UnlockResult.IoError -> "Не удалось прочитать файл"
                     is SessionManager.UnlockResult.Delayed ->
-                        "Слишком много попыток. Подождите ${result.remainingMs / 1000 + 1} с"
+                        "Слишком много попыток. Подожди ${result.remainingMs / 1000 + 1} с"
                 }
             }
         },

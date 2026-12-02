@@ -64,7 +64,7 @@ fun LockPane(session: DesktopSession, prefs: DesktopPrefs) {
             if (master != confirm) { error = "Пароли не совпадают"; return@click }
             // было: val p = chooseFile(save = true) ?: return@click
             val p = session.withFileDialog { chooseFile(save = true) } ?: return@click
-            if (Files.exists(p)) { error = "Файл уже существует — выберите другое имя (create не перезаписывает сейф)"; return@click }
+            if (Files.exists(p)) { error = "Файл уже существует — выбери другое имя (create не перезаписывает сейф)"; return@click }
             val m = master.toCharArray()
             scope.launch {
                 busy = true
@@ -74,7 +74,7 @@ fun LockPane(session: DesktopSession, prefs: DesktopPrefs) {
                 if (err != null) error = err
             }
         } else {
-            if (path.isEmpty()) { error = "Выберите файл"; return@click }
+            if (path.isEmpty()) { error = "Выбери файл"; return@click }
             val p = Path.of(path)
             val m = master.toCharArray()
             scope.launch {
@@ -87,7 +87,7 @@ fun LockPane(session: DesktopSession, prefs: DesktopPrefs) {
                     is DesktopSession.UnlockResult.WrongMaster -> "Неверный мастер-пароль"
                     is DesktopSession.UnlockResult.CorruptFile -> "Файл повреждён или не .qdex"
                     is DesktopSession.UnlockResult.IoError -> "Не удалось прочитать файл"
-                    is DesktopSession.UnlockResult.Delayed -> "Подождите ${r.remainingMs / 1000 + 1} с"
+                    is DesktopSession.UnlockResult.Delayed -> "Подожди ${r.remainingMs / 1000 + 1} с"
                 }
             }
         }
@@ -136,7 +136,7 @@ fun LockPane(session: DesktopSession, prefs: DesktopPrefs) {
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = confirm, onValueChange = { confirm = it; error = null },
-                    label = { Text("Повторите") }, visualTransformation = PasswordVisualTransformation(),
+                    label = { Text("Повтори") }, visualTransformation = PasswordVisualTransformation(),
                     singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -154,7 +154,7 @@ fun LockPane(session: DesktopSession, prefs: DesktopPrefs) {
             //        ) { ... }
             Button(onClick = primaryClick, enabled = primaryEnabled, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    if (busy) (if (creating) "Создаём сейф…" else "Проверяем пароль…")
+                    if (busy) (if (creating) "Создаю сейф…" else "Проверяю пароль…")
                     else (if (creating) "Создать сейф-файл" else "Разблокировать")
                 )
             }
