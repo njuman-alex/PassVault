@@ -285,27 +285,54 @@ fun SettingsScreen(
                     Text("Наша сторона новее: ${mp.localWins}   Без изменений: ${mp.unchanged}" +
                             if (mp.unreadable > 0) "   Битых: ${mp.unreadable}" else "",
                         style = MaterialTheme.typography.bodySmall)
-                    if (mp.rows.isNotEmpty()) {
+                    // D-037-fix: показываем уже синхронизированные метки — цифры сходятся
+                    if (mp.syncedTombstones > 0) {
+                        Text("Уже одинаковых меток удаления: ${mp.syncedTombstones}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("Спорные — только различающиеся записи; одинаковые учтены в «Без изменений».",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                    // D-037-fix: метки удаления не выдаём за живые спорные записи
+                    // было: if (mp.rows.isNotEmpty()) { ... items(mp.rows.take(50)) ... }
+                    val live = mp.rows.filterNot { it.tombstoneOnly }
+                    val marks = mp.rows.count { it.tombstoneOnly }
+                    if (live.isNotEmpty()) {
                         Spacer(Modifier.height(8.dp))
                         Text("Спорные записи:", style = MaterialTheme.typography.titleSmall)
                         LazyColumn(Modifier.heightIn(max = 240.dp)) {
-                            items(mp.rows.take(50), key = { it.id }) { r ->
+                            items(live.take(50), key = { it.id }) { r ->
                                 Column(Modifier.padding(vertical = 4.dp)) {
                                     Text(r.description, style = MaterialTheme.typography.bodyMedium)
                                     Text(
                                         "${TimeFormat.human(r.localUpdatedAt)} → ${TimeFormat.human(r.otherUpdatedAt)}  " +
-                                                when (r.winner) {
-                                                    VaultMerger.Side.LOCAL -> "остаётся наша"
-                                                    VaultMerger.Side.OTHER -> if (r.deleted) "удалится (копия)" else "победит копия"
-                                                    VaultMerger.Side.UNREADABLE -> "битая запись"
+                                                // было: LOCAL -> "остаётся наша"; OTHER -> if (deleted) ...
+                                                when {
+                                                    r.winner == VaultMerger.Side.UNREADABLE -> "битая запись"
+                                                    r.resurrects -> "⚠ воскреснет: копия новее"
+                                                    r.winner == VaultMerger.Side.OTHER ->
+                                                        if (r.deleted) "удалится (копия)" else "победит копия"
+                                                    r.deleted -> "остаётся удалённой"
+                                                    else -> "остаётся наша"
                                                 },
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = if (r.resurrects) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                         }
-                        if (mp.rows.size > 50) Text("…и ещё ${mp.rows.size - 50}", style = MaterialTheme.typography.bodySmall)
+                        if (live.size > 50) Text("…и ещё ${live.size - 50}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (marks > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Метки удаления: $marks — самих записей уже нет, сверяются только даты удаления.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             },

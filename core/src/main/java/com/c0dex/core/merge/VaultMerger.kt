@@ -79,8 +79,8 @@ object VaultMerger {
 
     /** Метка удаления старше горизонта считается безопасно вычищаемой (90 дней). */
     const val TOMBSTONE_HORIZON_MS = 90L * 24 * 60 * 60 * 1000
-    /** Всего читаемых меток удаления (для UI), независимо от возраста. */
 
+    /** Всего читаемых меток удаления (для UI), независимо от возраста. */
     fun tombstoneCount(dek: ByteArray, c: VaultContainer): Int =
         c.records.count { ContainerCodec.openPayload(dek, it)?.deleted == true }
 
@@ -101,14 +101,23 @@ object VaultMerger {
 
     enum class Side { LOCAL, OTHER, UNREADABLE }
 
+    // было: data class ConflictRow(id, description, localUpdatedAt, otherUpdatedAt, winner, deleted)
     data class ConflictRow(
         val id: String,
         val description: String,
         val localUpdatedAt: Long,
         val otherUpdatedAt: Long,
         val winner: Side,
-        val deleted: Boolean
-    )
+        val deleted: Boolean,
+        val localDeleted: Boolean = false,   // D-037-fix
+        val otherDeleted: Boolean = false    // D-037-fix
+    ) {
+        /** D-037-fix: обе стороны — метки удаления; в списке записей не меняется ничего. */
+        val tombstoneOnly: Boolean get() = localDeleted && otherDeleted
+
+        /** D-037-fix: наша метка проиграла живой копии — запись вернётся в список. */
+        val resurrects: Boolean get() = localDeleted && !otherDeleted && winner == Side.OTHER
+    }
 
     data class MergePreview(
         val added: Int = 0,
@@ -117,7 +126,8 @@ object VaultMerger {
         val localWins: Int = 0,
         val unchanged: Int = 0,
         val unreadable: Int = 0,
-        val rows: List<ConflictRow> = emptyList()
+        val rows: List<ConflictRow> = emptyList(),
+        val syncedTombstones: Int = 0    // D-037-fix: уже одинаковые метки удаления (сидят в unchanged)
     ) {
         val changed: Int get() = added + updated + removed
     }
@@ -130,6 +140,7 @@ object VaultMerger {
         val pb = eb.mapValues { ContainerCodec.openPayload(dek, it.value) }
         var added = 0; var updated = 0; var removed = 0
         var localWins = 0; var unchanged = 0; var unreadable = 0
+        var syncedTombstones = 0   // D-037-fix
         val rows = mutableListOf<ConflictRow>()
 
         for (id in (ea.keys + eb.keys).distinct()) {
@@ -144,20 +155,33 @@ object VaultMerger {
                 continue
             }
             if (y == null) { unchanged++; continue }   // только у нас — остаётся
-            if (x.iv.contentEquals(y.iv) && x.ct.contentEquals(y.ct)) { unchanged++; continue }
+            // было: if (x.iv.contentEquals(y.iv) && x.ct.contentEquals(y.ct)) { unchanged++; continue }
+            if (x.iv.contentEquals(y.iv) && x.ct.contentEquals(y.ct)) {
+                unchanged++
+                if (px?.deleted == true) syncedTombstones++   // D-037-fix: уже синхронизированная метка
+                continue
+            }
             if (px == null || py == null) {
                 unreadable++
                 val w = when { px == null && py == null -> Side.UNREADABLE; px == null -> Side.OTHER; else -> Side.LOCAL }
                 val known = px ?: py
-                rows += ConflictRow(id, known?.description ?: "—", px?.updatedAt ?: 0L, py?.updatedAt ?: 0L, w, known?.deleted ?: false)
+                rows += ConflictRow(
+                    id, known?.description ?: "—", px?.updatedAt ?: 0L, py?.updatedAt ?: 0L, w,
+                    known?.deleted ?: false, px?.deleted ?: false, py?.deleted ?: false   // D-037-fix
+                )
                 continue
             }
             val otherWins = winnerOf(px, py, x, y) === y
             if (otherWins) { if (py.deleted) removed++ else updated++ } else localWins++
             val w = if (otherWins) py else px
-            rows += ConflictRow(id, w.description, px.updatedAt, py.updatedAt, if (otherWins) Side.OTHER else Side.LOCAL, w.deleted)
+            rows += ConflictRow(
+                id, w.description, px.updatedAt, py.updatedAt,
+                if (otherWins) Side.OTHER else Side.LOCAL, w.deleted,
+                px.deleted, py.deleted   // D-037-fix
+            )
         }
         return MergePreview(added, updated, removed, localWins, unchanged, unreadable,
-            rows.sortedWith(compareBy({ it.description.lowercase() }, { it.id })))
+            rows.sortedWith(compareBy({ it.description.lowercase() }, { it.id })),
+            syncedTombstones)   // D-037-fix
     }
 }
