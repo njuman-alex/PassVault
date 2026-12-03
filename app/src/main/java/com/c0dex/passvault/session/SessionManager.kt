@@ -319,8 +319,13 @@ class SessionManager(
             // возврат из пикера: не лочим (callback merge ещё впереди); кап 10 мин закрывает HOME-из-пикера
             if (System.currentTimeMillis() - backgroundTs <= PICKER_FLOW_MAX_MS) { touch(); startIdle(); return }
         }
-        val grace = prefs.backgroundGraceMs
-        if (System.currentTimeMillis() - backgroundTs > grace) lock()
+        // было:
+        // val grace = prefs.backgroundGraceMs
+        // if (System.currentTimeMillis() - backgroundTs > grace) lock()
+        // else { touch(); startIdle() }
+        // D-038: grace бинарный. 0 = «сразу» (лок уже был в onBackground; здесь страховка),
+        // иначе «не лочить по фону» — длительность absence определяет idle-таймер.
+        if (prefs.backgroundGraceMs == 0L) lock()
         else { touch(); startIdle() }
     }
 

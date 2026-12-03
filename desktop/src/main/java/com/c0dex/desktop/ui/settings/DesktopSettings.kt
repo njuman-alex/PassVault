@@ -41,13 +41,15 @@ import java.nio.file.Path
 
 private val IDLE_PRESETS = listOf(1, 5, 15, 30, 60, 0)
 private val CLIP_PRESETS = listOf(10, 30, 60, 0)
-private val GRACE_PRESETS = listOf(0, 30, 60)
+// было: private val GRACE_PRESETS = listOf(0, 30, 60)
+private val GRACE_PRESETS = listOf(0, -1)   // D-038
 
 @Composable
 fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Unit) {
     var idleMin by remember { mutableStateOf((prefs.idleMs / 60_000).toInt()) }
     var clipSec by remember { mutableStateOf((prefs.clipboardMs / 1_000).toInt()) }
-    var graceSec by remember { mutableStateOf((prefs.graceMs / 1_000).toInt()) }
+    // было: var graceSec by remember { mutableStateOf((prefs.graceMs / 1_000).toInt()) }
+    var graceSec by remember { mutableStateOf(if (prefs.graceMs == 0L) 0 else -1) }   // D-038
 
     var showMaster by remember { mutableStateOf(false) }
     var newM by remember { mutableStateOf("") }
@@ -101,12 +103,30 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
             }
         }
 
+//        Text("Лок при потере фокуса", style = MaterialTheme.typography.titleMedium)
+//        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+//            GRACE_PRESETS.forEach { s ->
+//                // было: onClick = { graceSec = s; prefs.graceMs = s * 1_000L }
+//                FilterChip(selected = graceSec == s, onClick = { graceSec = s; prefs.graceMs = s * 1_000L; session.touch() }, label = { Text(if (s == 0) "сразу" else "$s с") })   // D-031
+//            }
+//        }
         Text("Лок при потере фокуса", style = MaterialTheme.typography.titleMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             GRACE_PRESETS.forEach { s ->
-                // было: onClick = { graceSec = s; prefs.graceMs = s * 1_000L }
-                FilterChip(selected = graceSec == s, onClick = { graceSec = s; prefs.graceMs = s * 1_000L; session.touch() }, label = { Text(if (s == 0) "сразу" else "$s с") })   // D-031
+                // было: onClick = { graceSec = s; prefs.graceMs = s * 1_000L; session.touch() }, label = ... "$s с"
+                FilterChip(
+                    selected = graceSec == s,
+                    onClick = { graceSec = s; prefs.graceMs = if (s == 0) 0L else -1L; session.touch() },   // D-038
+                    label = { Text(if (s == 0) "Сразу" else "Не лочить") }
+                )
             }
+        }
+        if (graceSec != 0 && idleMin == 0) {   // D-038
+            Text(
+                "Автолок выключен полностью — остаётся только ручной лок.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
         }
 
         Text("Файл-сейф", style = MaterialTheme.typography.titleMedium)

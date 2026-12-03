@@ -229,10 +229,10 @@ class DesktopSession(private val scope: CoroutineScope, private val prefs: Deskt
         // D-030-fix: фокус ушёл в наш чузер — это не «возврат из фона»
         if (inDialogFlow()) { backgroundTs = System.currentTimeMillis(); return }
         if (!isUnlocked) return
-        if (System.currentTimeMillis() - backgroundTs > prefs.graceMs) lock()
-        else { touch()
-            startIdle()
-        }
+        // было:
+        // if (System.currentTimeMillis() - backgroundTs > prefs.graceMs) lock()
+        // else { touch(); startIdle() }
+        if (prefs.graceMs == 0L) lock() else { touch(); startIdle() }   // D-038
     }
 
     private fun delayFor(fails: Int): Long = when {

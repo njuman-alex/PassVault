@@ -68,7 +68,8 @@ data class SettingsUiState(
 
 private val IDLE_PRESETS = listOf(1, 5, 15, 30, 60, 0)
 private val CLIP_PRESETS = listOf(10, 30, 60, 0)
-private val GRACE_PRESETS = listOf(0, 30, 60)
+// было: private val GRACE_PRESETS = listOf(0, 30, 60)
+private val GRACE_PRESETS = listOf(0, -1)   // D-038: 0 = сразу, -1 = не лочить
 
 @Composable
 fun SettingsContent(
@@ -115,11 +116,30 @@ fun SettingsContent(
                 }
             }
 
+//            Text("Лок при уходе в фон", style = MaterialTheme.typography.titleMedium)
+//            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+//                GRACE_PRESETS.forEach { s ->
+//                    FilterChip(selected = state.graceSeconds == s, onClick = { onGrace(s) }, label = { Text(if (s == 0) "сразу" else "$s с") })
+//                }
+//            }
             Text("Лок при уходе в фон", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GRACE_PRESETS.forEach { s ->
-                    FilterChip(selected = state.graceSeconds == s, onClick = { onGrace(s) }, label = { Text(if (s == 0) "сразу" else "$s с") })
+                    // было: label = { Text(if (s == 0) "сразу" else "$s с") }
+                    FilterChip(
+                        selected = state.graceSeconds == s,
+                        onClick = { onGrace(s) },
+                        label = { Text(if (s == 0) "Сразу" else "Не блокировать") }   // D-038
+                    )
                 }
+            }
+            // D-038: честное предупреждение про полностью выключенный автолок
+            if (state.graceSeconds != 0 && state.idleMinutes == 0) {
+                Text(
+                    "Автолок выключен полностью — остаётся только ручной лок.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
             }
 
             Text("Файл-сейф", style = MaterialTheme.typography.titleMedium)
@@ -151,7 +171,8 @@ fun SettingsScreen(
 ) {
     var idleMin by remember { mutableIntStateOf((prefs.idleTimeoutMs / 60_000).toInt()) }
     var clipSec by remember { mutableIntStateOf((prefs.clipboardTimeoutMs / 1_000).toInt()) }
-    var graceSec by remember { mutableIntStateOf((prefs.backgroundGraceMs / 1_000).toInt()) }
+    // было: var graceSec by remember { mutableIntStateOf((prefs.backgroundGraceMs / 1_000).toInt()) }
+    var graceSec by remember { mutableIntStateOf(if (prefs.backgroundGraceMs == 0L) 0 else -1) }   // D-038
 
     var showMaster by remember { mutableStateOf(false) }
     var newM by remember { mutableStateOf("") }
@@ -205,7 +226,8 @@ fun SettingsScreen(
         ),
         onIdle = { idleMin = it; prefs.idleTimeoutMs = it * 60_000L; session.touch() },
         onClipboard = { clipSec = it; prefs.clipboardTimeoutMs = it * 1_000L; session.touch() },
-        onGrace = { graceSec = it; prefs.backgroundGraceMs = it * 1_000L; session.touch() },
+        // было: onGrace = { graceSec = it; prefs.backgroundGraceMs = it * 1_000L; session.touch() },
+        onGrace = { graceSec = it; prefs.backgroundGraceMs = if (it == 0) 0L else -1L; session.touch() },   // D-038
         onChangeMaster = { showMaster = true },
         onLock = { session.lock() },
         onChangeVault = { prefs.vaultUri = null; session.lock() },
