@@ -3,6 +3,7 @@
 package com.c0dex.passvault.ui.settings
 
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -215,9 +216,22 @@ fun SettingsScreen(
             clipboardSeconds = clipSec,
             graceSeconds = graceSec,
             //vaultName = prefs.vaultUri?.let { Uri.parse(it).lastPathSegment },
+            // было:
+// vaultName = prefs.vaultUri?.let { s ->
+//     val u = Uri.parse(s)
+//     DocumentFile.fromSingleUri(context, u)?.name ?: u.lastPathSegment
+// },
             vaultName = prefs.vaultUri?.let { s ->
                 val u = Uri.parse(s)
-                DocumentFile.fromSingleUri(context, u)?.name ?: u.lastPathSegment
+                val name = DocumentFile.fromSingleUri(context, u)?.name ?: u.lastPathSegment
+                // SAF: parentFile у single-uri = null, папку берём из document-id
+                // "primary:Documents/PassVault/mainvault.qdex" → "Documents/PassVault"
+                val folder = runCatching {
+                    DocumentsContract.getDocumentId(u)
+                        .substringAfter(':', "")
+                        .substringBeforeLast('/', "")
+                }.getOrNull().orEmpty()
+                if (folder.isNotEmpty()) "$folder/$name" else name
             },
             mergeMsg = mergeMsg,
             tombstones = tombstones,     // D-036
