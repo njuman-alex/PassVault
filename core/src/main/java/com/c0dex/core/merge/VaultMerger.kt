@@ -77,8 +77,8 @@ object VaultMerger {
 
     // ===== D-036: compaction tombstone-ов =====
 
-    /** Метка удаления старше горизонта считается безопасно вычищаемой (90 дней). */
-    const val TOMBSTONE_HORIZON_MS = 90L * 24 * 60 * 60 * 1000
+    /** Метка удаления старше горизонта считается безопасно вычищаемой (7 дней). */
+    const val TOMBSTONE_HORIZON_MS = 7L * 24 * 60 * 60 * 1000
 
     /** Всего читаемых меток удаления (для UI), независимо от возраста. */
     fun tombstoneCount(dek: ByteArray, c: VaultContainer): Int =

@@ -194,10 +194,19 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
             onDismissRequest = { showCompact = false },
             title = { Text("Уплотнить сейф?") },
             text = {
-                Text(
-                    "Будет физически удалено $tombstones меток удаления старше 90 дней. " +
-                            "Сами пароли не затрагиваются. Перед уплотнением желательно синкнуть оба устройства."
-                )
+                Column {
+                    Text(
+                        "Будет физически удалено $tombstones меток удаления старше " +
+                                "${VaultMerger.TOMBSTONE_HORIZON_MS / 86_400_000L} дней. Сами пароли не затрагиваются."
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Сначала синхронизируй оба устройства — иначе удалённые записи " +
+                                "вернутся из старой копии.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = {
@@ -225,7 +234,7 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
             text = {
                 Column {
                     Text("Добавится: ${mp.added}   Обновится: ${mp.updated}   Удалится: ${mp.removed}")
-                    Text("Наша сторона новее: ${mp.localWins}   Без изменений: ${mp.unchanged}" +
+                    Text("В локальном сейфе новее: ${mp.localWins}   Без изменений: ${mp.unchanged}" +
                             if (mp.unreadable > 0) "   Битых: ${mp.unreadable}" else "",
                         style = MaterialTheme.typography.bodySmall)
                     // D-037-fix: показываем уже синхронизированные метки — цифры сходятся
