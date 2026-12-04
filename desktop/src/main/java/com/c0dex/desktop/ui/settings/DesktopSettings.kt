@@ -117,7 +117,7 @@ fun SettingsPane(session: DesktopSession, prefs: DesktopPrefs, onBack: () -> Uni
                 FilterChip(
                     selected = graceSec == s,
                     onClick = { graceSec = s; prefs.graceMs = if (s == 0) 0L else -1L; session.touch() },   // D-038
-                    label = { Text(if (s == 0) "Сразу" else "Не лочить") }
+                    label = { Text(if (s == 0) "Сразу" else "Не блокировать") }
                 )
             }
         }
