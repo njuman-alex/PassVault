@@ -6,5 +6,5 @@ package com.c0dex.desktop
  * packageVersion в gradle — отдельная сущность для установщика, бампай по необходимости.
  */
 object Version {
-    const val NAME = "5.7.6"
+    const val NAME = "5.7.7"
 }
