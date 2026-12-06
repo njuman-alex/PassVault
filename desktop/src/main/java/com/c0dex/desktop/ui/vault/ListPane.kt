@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -40,18 +41,21 @@ import com.c0dex.desktop.session.DesktopClipboard
 import com.c0dex.desktop.session.DesktopSession
 import com.c0dex.desktop.ui.common.HighlightedText
 import com.c0dex.desktop.ui.generator.DesktopGenerator
+import androidx.compose.material3.IconButton
 
 @Composable
 fun ListPane(
     session: DesktopSession,
     repo: DesktopRepository,
     clipboard: DesktopClipboard,
+    query: String,
+    onQuery: (String) -> Unit,
     onOpen: (String) -> Unit,
     onSettings: () -> Unit
 ) {
     var items by remember { mutableStateOf(listOf<DesktopRepository.RecordView>()) }
     var tick by remember { mutableStateOf(0) }
-    var query by remember { mutableStateOf("") }
+    //var query by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
     var desc by remember { mutableStateOf("") }
     var login by remember { mutableStateOf("") }
@@ -88,7 +92,18 @@ fun ListPane(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(8.dp))
-        OutlinedTextField(value = query, onValueChange = { query = it; session.touch() }, label = { Text("Поиск") }, singleLine = true, modifier = Modifier.fillMaxWidth())   // D-031: ввод = активность
+        //OutlinedTextField(value = query, onValueChange = { query = it; session.touch() }, label = { Text("Поиск") }, singleLine = true, modifier = Modifier.fillMaxWidth())   // D-031: ввод = активность
+        OutlinedTextField(
+            value = query,
+            onValueChange = { onQuery(it); session.touch() },
+            label = { Text("Поиск") },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, "Очистить поиск") }
+                }
+            },
+            singleLine = true, modifier = Modifier.fillMaxWidth()
+        )
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(filtered, key = { it.id }) { rec ->

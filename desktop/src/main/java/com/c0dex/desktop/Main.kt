@@ -40,6 +40,7 @@ fun main() = application {
     val clipboard = remember { DesktopClipboard(scope, prefs) }
     var showSettings by remember { mutableStateOf(false) }
     var detailId by remember { mutableStateOf<String?>(null) }
+    var listQuery by remember { mutableStateOf("") }
 
     Window(
         onCloseRequest = ::exitApplication,
@@ -53,8 +54,13 @@ fun main() = application {
             val st by session.state.collectAsState()
 
             // автолок/лок из любой точки — сбрасываем навигацию, чтобы после разлока не висела старая деталь
+//            LaunchedEffect(st) {
+//                if (st is DesktopSession.State.Locked) { detailId = null; showSettings = false }
+//            }
             LaunchedEffect(st) {
-                if (st is DesktopSession.State.Locked) { detailId = null; showSettings = false }
+                if (st is DesktopSession.State.Locked) {
+                    detailId = null; showSettings = false; listQuery = ""
+                }
             }
 
             DisposableEffect(Unit) {
@@ -78,7 +84,10 @@ fun main() = application {
                     st is DesktopSession.State.Locked -> LockPane(session, prefs)
                     openId != null -> DetailPane(openId, repo, clipboard, session = session, onBack = { detailId = null })
                     showSettings -> SettingsPane(session, prefs, onBack = { showSettings = false })
-                    else -> ListPane(session, repo, clipboard, onOpen = { detailId = it }, onSettings = { showSettings = true })
+                    //else -> ListPane(session, repo, clipboard, onOpen = { detailId = it }, onSettings = { showSettings = true })
+                    else -> ListPane(session, repo, clipboard,
+                        query = listQuery, onQuery = { listQuery = it },
+                        onOpen = { detailId = it }, onSettings = { showSettings = true })
                 }
             }
         }

@@ -59,6 +59,8 @@ import com.c0dex.passvault.ui.theme.PassVaultTheme
 import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.runtime.saveable.rememberSaveable
 
 data class VaultListUiState(
     val items: List<VaultRepository.RecordView> = emptyList(),
@@ -162,17 +164,33 @@ fun VaultListContent(
                     .padding(start = 16.dp, end = 16.dp, top = 12.dp)
             )
 
+//            OutlinedTextField(
+//                value = state.query,
+//                onValueChange = onQuery,
+//                label = { Text("Поиск") },
+//                leadingIcon = {
+//                    Icon(Icons.Default.Search, null)
+//                },
+//                singleLine = true,
+//                modifier = Modifier
+//                    .fillMaxWidth()
+//                    .padding(16.dp)
+//            )
             OutlinedTextField(
                 value = state.query,
                 onValueChange = onQuery,
                 label = { Text("Поиск") },
-                leadingIcon = {
-                    Icon(Icons.Default.Search, null)
+                leadingIcon = { Icon(Icons.Default.Search, null) },
+                // очистка фильтра: крестик виден только когда есть что стирать
+                trailingIcon = {
+                    if (state.query.isNotEmpty()) {
+                        IconButton(onClick = { onQuery("") }) {
+                            Icon(Icons.Default.Close, "Очистить поиск")
+                        }
+                    }
                 },
                 singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
+                modifier = Modifier.fillMaxWidth().padding(16.dp)
             )
 
             if (filtered.isEmpty()) {
@@ -260,7 +278,9 @@ fun VaultListScreen(
 ) {
     val sessionState by session.state.collectAsState()
 
-    var query by remember { mutableStateOf("") }
+    // было: var query by remember { mutableStateOf("") }
+// rememberSaveable живёт в backStackEntry → фильтр переживает поход в карточку и назад
+    var query by rememberSaveable { mutableStateOf("") }
     var items by remember { mutableStateOf(repo.list()) }
     var tick by remember { mutableStateOf(0) }
     var showAdd by remember { mutableStateOf(false) }
