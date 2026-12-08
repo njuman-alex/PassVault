@@ -243,4 +243,4 @@ FORMAT.md обновляется до v1.7. SESSION.md остаётся v1.2.
       приводит к честному отказу (dek == null), а не к порче. Добавлен busy-флаг «Меняю…»
       и ловля Exception/OutOfMemoryError на фазе derive. CRUD остаётся на main осознанно.
       FORMAT не меняется (остаётся v1.13 после D-040); SESSION → v1.8 (§2 п.4: ротация не пересоздаёт сессию).
-      Бамп Android 5.7.9 / code 15; десктоп 5.7.8 (Version.NAME и packageVersion).
+      Бамп Android 5.7.9 / code 15; десктоп 5.7.9 (Version.NAME и packageVersion).
