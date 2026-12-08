@@ -43,6 +43,7 @@ import com.c0dex.passvault.ui.theme.PassVaultTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.c0dex.core.format.ContainerCodec
 
 /** Состояние лок-скрина, поднятое наверх (превью/тестируемость). */
 data class LockUiState(
@@ -209,8 +210,21 @@ fun LockScreen(session: SessionManager, store: VaultFileStore, prefs: SettingsPr
             if (ok) {
                 vaultUri = uri; error = null
             } else {
-                runCatching { DocumentFile.fromSingleUri(context, uri)?.delete() }
-                error = "Не удалось записать сейф-файл"
+                // D-041: main мог быть записан и проверен, а backup — нет (D-028).
+                // Удаляем только мусор; валидный сейф оставляем пользователю.
+                val valid = withContext(Dispatchers.Default) {
+                    val text = store.read(uri)
+                    text != null && runCatching { ContainerCodec.parse(text) }.isSuccess
+                }
+                if (valid) {
+                    vaultUri = uri
+                    prefs.vaultUri = uri.toString()
+                    creating = false
+                    error = "Сейф создан, но резервная копия не записалась. Разблокируй его своим мастер-паролем."
+                } else {
+                    runCatching { DocumentFile.fromSingleUri(context, uri)?.delete() }
+                    error = "Не удалось записать сейф-файл"
+                }
             }
         }
     }

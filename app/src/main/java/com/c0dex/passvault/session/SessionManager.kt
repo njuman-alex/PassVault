@@ -172,35 +172,36 @@ class SessionManager(
     }
 
     // ===== ротация мастера (переобёртка текущего DEK) =====
+    // D-040: две фазы. Тяжёлая (Argon2) — чистая, можно off-main.
+    // Лёгкая (wrap живого DEK + merge-before-write + запись) — только main.
+    class Rotation(val params: Argon2Kdf.Params, val kek: ByteArray)
 
-    fun rotateMaster(newMaster: CharArray): Boolean {
-        val d = dek ?: return false
-        val c = container ?: return false
-        val uri = prefs.vaultUri?.let(Uri::parse) ?: return false
+    fun prepareRotation(newMaster: CharArray): Rotation {
         try {
-            val salt = Argon2Kdf.newSalt()
-            val params = Argon2Kdf.Params(salt = salt)
-            val kek = Argon2Kdf.derive(newMaster, params)
-            val newWrap = KeyHierarchy.wrapDek(d, kek)
-            kek.fill(0)
+            val p = Argon2Kdf.Params(salt = Argon2Kdf.newSalt())
+            return Rotation(p, Argon2Kdf.derive(newMaster, p))
+        } finally {
+            newMaster.fill('\u0000')   // мастер больше не нужен
+        }
+    }
+
+    fun rotateMaster(r: Rotation): Boolean {
+        try {
+            val d = dek ?: return false
+            val c = container ?: return false
+            val uri = prefs.vaultUri?.let(Uri::parse) ?: return false
+            val newWrap = KeyHierarchy.wrapDek(d, r.kek)
             val newC = c.copy(
-                kdf = KdfConfig(params.memoryKiB, params.iterations, params.parallelism, salt),
+                kdf = KdfConfig(r.params.memoryKiB, r.params.iterations, r.params.parallelism, r.params.salt),
                 wraps = c.wraps.map { if (it.type == KeyHierarchy.WRAP_TYPE_MASTER) newWrap else it }
             )
-            // было: if (!store.write(uri, ContainerCodec.serialize(newC))) return false
             val merged = mergedForWrite(newC) ?: return false   // D-024
-            // было:
-            // if (!store.write(uri, ContainerCodec.serialize(merged))) return false
-            // val text = serializeOrNull(merged) ?: return false
-            // if (!store.write(uri, text)) return false
-            // D-032: одна защищённая сериализация и одна запись.
             val text = serializeOrNull(merged) ?: return false
             if (!store.write(uri, text)) return false
-            // было: container = newC
             container = merged
             return true
         } finally {
-            newMaster.fill('\u0000')
+            r.kek.fill(0)
         }
     }
 

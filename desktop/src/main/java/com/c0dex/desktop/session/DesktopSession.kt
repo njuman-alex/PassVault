@@ -171,28 +171,31 @@ class DesktopSession(private val scope: CoroutineScope, private val prefs: Deskt
         return true
     }
 
-    fun rotateMaster(newMaster: CharArray): Boolean {
-        val d = dek ?: return false
-        val c = container ?: return false
-        val p = prefs.vaultPath?.let(Path::of) ?: return false
+    class Rotation(val params: Argon2Kdf.Params, val kek: ByteArray)
+
+    fun prepareRotation(newMaster: CharArray): Rotation {
         try {
-            val salt = Argon2Kdf.newSalt()
-            val params = Argon2Kdf.Params(salt = salt)
-            val kek = Argon2Kdf.derive(newMaster, params)
-            val wrap = KeyHierarchy.wrapDek(d, kek)
-            kek.fill(0)
+            val p = Argon2Kdf.Params(salt = Argon2Kdf.newSalt())
+            return Rotation(p, Argon2Kdf.derive(newMaster, p))
+        } finally { newMaster.fill('\u0000') }
+    }
+
+    fun rotateMaster(r: Rotation): Boolean {
+        try {
+            val d = dek ?: return false
+            val c = container ?: return false
+            val p = prefs.vaultPath?.let(Path::of) ?: return false
+            val wrap = KeyHierarchy.wrapDek(d, r.kek)
             val newC = c.copy(
-                kdf = KdfConfig(params.memoryKiB, params.iterations, params.parallelism, salt),
+                kdf = KdfConfig(r.params.memoryKiB, r.params.iterations, r.params.parallelism, r.params.salt),
                 wraps = c.wraps.map { if (it.type == KeyHierarchy.WRAP_TYPE_MASTER) wrap else it }
             )
-            // было: if (!VaultFileIO.writeAtomic(p, ContainerCodec.serialize(newC))) return false
-            val merged = mergedForWrite(newC) ?: return false   // D-024
+            val merged = mergedForWrite(newC) ?: return false
             val text = serializeOrNull(merged) ?: return false
             if (!VaultFileIO.writeAtomic(p, text)) return false
-            // было: container = newC; return true
             container = merged
             return true
-        } finally { newMaster.fill('\u0000') }
+        } finally { r.kek.fill(0) }
     }
 
     // было: fun touch() { prefs.lastActiveTs = System.currentTimeMillis() }

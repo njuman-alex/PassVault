@@ -55,6 +55,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.heightIn
 import com.c0dex.core.merge.VaultMerger
 import com.c0dex.core.util.TimeFormat
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class SettingsUiState(
     val idleMinutes: Int = 5,
@@ -179,6 +183,8 @@ fun SettingsScreen(
     var newM by remember { mutableStateOf("") }
     var confM by remember { mutableStateOf("") }
     var masterError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    var rotating by remember { mutableStateOf(false) }   // D-040
 
     val sync = remember { SyncHelper(session, store) }
     var mergeMsg by remember { mutableStateOf<String?>(null) }
@@ -271,10 +277,25 @@ fun SettingsScreen(
             confirmButton = {
                 Button(onClick = {
                     if (newM != confM) { masterError = "Пароли не совпадают"; return@Button }
-                    val ok = session.rotateMaster(newM.toCharArray())
+                    if (rotating) return@Button
+                    rotating = true
+                    val m = newM.toCharArray()
                     newM = ""; confM = ""
-                    if (ok) showMaster = false else masterError = "Не удалось сохранить"
-                }, enabled = newM.isNotEmpty() && confM.isNotEmpty()) { Text("Сменить") }
+                    scope.launch {
+                        // D-040: Argon2 вне main; wrap/запись — на main
+                        val r = try {
+                            withContext(Dispatchers.Default) { session.prepareRotation(m) }
+                        } catch (e: Exception) { null }
+                        catch (e: OutOfMemoryError) { null }
+                        val ok = r?.let { session.rotateMaster(it) } ?: false
+                        rotating = false
+                        if (ok) showMaster = false
+                        else masterError = if (r == null) "Не хватило памяти для вычисления ключа"
+                        else "Не удалось сохранить"
+                    }
+                }, enabled = !rotating && newM.isNotEmpty() && confM.isNotEmpty()) {
+                    Text(if (rotating) "Меняю…" else "Сменить")
+                }
             },
             dismissButton = { TextButton(onClick = { showMaster = false }) { Text("Отмена") } }
         )

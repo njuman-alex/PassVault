@@ -228,3 +228,19 @@ FORMAT.md обновляется до v1.7. SESSION.md остаётся v1.2.
   добавлены recoverRejectsGarbageBackup / recoverRejectsTruncatedBackup.
   Десктоп не затронут: SafeWrite использует только Android (tmp+rename, D-013).
   FORMAT → v1.13 (§5). Бамп Android 5.7.8 / code 14; десктоп остаётся 5.7.7.
+- D-041: добивка по ревью, пункты «create-удаление» и «rotate off-main».
+    (1) Android create больше не удаляет только что созданный сейф вслепую при
+    SafeWrite=false. По D-028 main может быть записан и проверен, а первый backup — нет;
+    теперь файл перечитывается и парсится: валидный контейнер остаётся, prefs.vaultUri
+    выставляется, экран переключается в unlock с сообщением «резервная копия не записалась»;
+    удаляется только мусор. Десктоп не затронут (create файл не удаляет, SafeWrite не использует).
+    (2) Ротация мастера разрезана на две фазы: prepareRotation(newMaster) — чистый Argon2
+    от нового мастера и свежей соли, состояние сессии не читает, зовётся с Dispatchers.Default
+    и затирает CharArray мастера; rotateMaster(Rotation) — wrap живого DEK + merge-before-write
+    + запись, только main, KEK затирается в finally. Причина разреза: withDek отдаёт живую
+      ссылку на массив, и наивный withContext вокруг всей ротации/CRUD дал бы гонку с lock() —
+      sealPayload/wrapDek зашифровали бы нулевым ключом (тихая порча). Лок во время Argon2
+      приводит к честному отказу (dek == null), а не к порче. Добавлен busy-флаг «Меняю…»
+      и ловля Exception/OutOfMemoryError на фазе derive. CRUD остаётся на main осознанно.
+      FORMAT не меняется (остаётся v1.13 после D-040); SESSION → v1.8 (§2 п.4: ротация не пересоздаёт сессию).
+      Бамп Android 5.7.9 / code 15; десктоп 5.7.8 (Version.NAME и packageVersion).
