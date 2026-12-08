@@ -121,6 +121,9 @@ fun write(main: Target, backup: Target, text: String): Boolean {
 
     fun recover(main: Target, backup: Target): Boolean = try {
         val good = backup.read() ?: return false
+        // D-040: страховка обязана быть валидным контейнером, а не просто байтами.
+        // parse бросит на мусоре/рваном файле → внешний catch → false, main НЕ тронут.
+        ContainerCodec.parse(good)
         if (!main.write(good)) return false
         main.read() == good
     } catch (e: Exception) {

@@ -7,6 +7,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.c0dex.core.crypto.KeyHierarchy
+import com.c0dex.core.format.KdfConfig
+import com.c0dex.core.format.RecordPayload
+import com.c0dex.core.format.VaultContainer
 
 class SafeWriteTest {
 
@@ -24,23 +28,6 @@ class SafeWriteTest {
         }
 
         override fun delete() { content = null }
-
-        /*
-override fun write(text: String): Boolean {
-    if (failAtomically) return false
-
-    val tornNow = torn
-    torn = false
-
-    content = if (tornNow || failWrite) {
-        text.take(text.length / 2)
-    } else {
-        text
-    }
-
-    return !failWrite
-}
-*/
 
         // НОВАЯ ВЕРСИЯ:
         override fun write(text: String): Boolean {
@@ -62,6 +49,21 @@ override fun write(text: String): Boolean {
 
             return !failNow
         }
+
+        // D-040: recover теперь требует валидный контейнер — «good» строкой больше не годится
+    }
+
+    private fun validVaultText(): String {
+        val dek = KeyHierarchy.newDek()
+        val wrap = KeyHierarchy.Wrap(
+            KeyHierarchy.WRAP_TYPE_MASTER,
+            ByteArray(12) { it.toByte() },
+            ByteArray(48) { it.toByte() }
+        )
+        val env = ContainerCodec.sealPayload(dek, "id-1", RecordPayload("d", "p", 1L, 2L))
+        return ContainerCodec.serialize(
+            VaultContainer(KdfConfig(8192, 1, 1, ByteArray(16) { it.toByte() }), listOf(wrap), listOf(env))
+        )
     }
 
     @Test
@@ -203,13 +205,29 @@ override fun write(text: String): Boolean {
         assertEquals(0, main.writes)
     }
 
+    @Test fun recoverRejectsGarbageBackup() {   // D-040
+        val main = Fake("torn")
+        val backup = Fake("мусор, не PMV3")
+        assertFalse(SafeWrite.recover(main, backup))
+        assertEquals("torn", main.content)
+        assertEquals(0, main.writes)   // main не тронут вообще
+    }
+
+    @Test fun recoverRejectsTruncatedBackup() {   // D-040: реальный сценарий порчи
+        val main = Fake("torn")
+        val backup = Fake(validVaultText().dropLast(20))
+        assertFalse(SafeWrite.recover(main, backup))
+        assertEquals("torn", main.content)
+        assertEquals(0, main.writes)
+    }
+
     @Test
     fun recoverRestoresMainFromBackup() {
         val main = Fake("torn")
-        val backup = Fake("good")
-
+        val good = validVaultText()          // было: Fake("good")
+        val backup = Fake(good)
         assertTrue(SafeWrite.recover(main, backup))
-        assertEquals("good", main.content)
+        assertEquals(good, main.content)
     }
 
     @Test

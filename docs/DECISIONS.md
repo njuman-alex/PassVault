@@ -217,3 +217,14 @@ FORMAT.md обновляется до v1.7. SESSION.md остаётся v1.2.
   в LaunchedEffect(st). Позиция скролла списка при возврате по-прежнему сбрасывается:
   осознанно вне этого шага. Формат PMV3 и модель сессии не меняются
   (FORMAT v1.12, SESSION v1.7). Бамп 5.7.7 (Android versionCode 13).
+- D-040: recover валидирует backup перед записью. SafeWrite.recover писал содержимое
+  backup в main без разбора: если копия окажется битой/рваной, страховка затирала main
+  мусором и рапортовала true. Теперь ContainerCodec.parse(good) вызывается ДО main.write;
+  мусор/рваный файл/превышение лимита → исключение → false, main не тронут (0 записей).
+  hasBackup сознательно оставлен на exists()+length(): валидация там спрятала бы кнопку
+  и оставила пользователя без объяснений; вместо этого recover честно отказывает, а UI
+  показывает «Резервная копия недоступна или повреждена». Тест recoverRestoresMainFromBackup
+  переведён на реальный сериализованный контейнер (строка «good» больше не проходит),
+  добавлены recoverRejectsGarbageBackup / recoverRejectsTruncatedBackup.
+  Десктоп не затронут: SafeWrite использует только Android (tmp+rename, D-013).
+  FORMAT → v1.13 (§5). Бамп Android 5.7.8 / code 14; десктоп остаётся 5.7.7.
