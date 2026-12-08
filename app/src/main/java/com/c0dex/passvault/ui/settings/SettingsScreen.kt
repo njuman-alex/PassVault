@@ -260,7 +260,8 @@ fun SettingsScreen(
     if (showMaster) {
         DisposableEffect(Unit) { session.beginDialog(); onDispose { session.endDialog() } }   // D-031
         AlertDialog(
-            onDismissRequest = { showMaster = false },
+            // было: onDismissRequest = { showMaster = false },
+            onDismissRequest = { if (!rotating) showMaster = false },   // D-041-fix: не закрываем посреди ротации
             title = { Text("Смена мастер-пароля") },
             text = {
                 Column {
@@ -297,7 +298,10 @@ fun SettingsScreen(
                     Text(if (rotating) "Меняю…" else "Сменить")
                 }
             },
-            dismissButton = { TextButton(onClick = { showMaster = false }) { Text("Отмена") } }
+            // было: dismissButton = { TextButton(onClick = { showMaster = false }) { Text("Отмена") } }
+            dismissButton = {
+                TextButton(onClick = { showMaster = false }, enabled = !rotating) { Text("Отмена") }   // D-041-fix
+            }
         )
     }
 
