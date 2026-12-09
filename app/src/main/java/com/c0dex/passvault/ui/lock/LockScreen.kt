@@ -169,7 +169,7 @@ fun LockScreenContent(
 
             // Версия — прибита к низу экрана, вне скролла
             Text(
-                text = "ver. ${BuildConfig.VERSION_NAME}",
+                text = "ver. ${BuildConfig.VERSION_NAME} c0dex",
                 fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center

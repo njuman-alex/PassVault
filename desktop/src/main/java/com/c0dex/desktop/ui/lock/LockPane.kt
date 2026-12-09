@@ -178,7 +178,7 @@ fun LockPane(session: DesktopSession, prefs: DesktopPrefs) {
 
         // Версия — прибита к низу окна, вне скролла (паритет с Android)
         Text(
-            text = "ver. ${Version.NAME}",
+            text = "ver. ${Version.NAME} c0dex",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
