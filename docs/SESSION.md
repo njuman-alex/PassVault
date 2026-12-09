@@ -1,5 +1,5 @@
 # SESSION.md — сессия, лок-модель, политика секретов
-Версия: 1.8 (amendment D-041).
+Версия: 1.9 (amendment D-042).
 
 ## 1. Машина состояний
 [LOCKED] --успешный unwrap DEK--> [UNLOCKED]
@@ -86,6 +86,9 @@
 - Back на лок-скрине = выход из приложения.
 - Android: launcher-activity exported=true (системное требование); других activity нет;
   обходов через intents нет.
+- Android: виджет (D-042) — exported receiver APPWIDGET_UPDATE и два PendingIntent
+    в MainActivity. Нового обхода нет: гейт по сессии исполняется в той же Activity,
+    виджет не имеет доступа к DEK и не отображает содержимого сейфа.
 
 ## 8. Дефолты (приняты)
 - grace при фоне: 0 (сразу).

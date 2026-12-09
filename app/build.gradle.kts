@@ -13,8 +13,8 @@ android {
         applicationId = "com.c0dex.passvault"
         minSdk = 30
         targetSdk = 37
-        versionCode = 15
-        versionName = "5.7.9"
+        versionCode = 16
+        versionName = "5.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

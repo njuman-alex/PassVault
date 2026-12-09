@@ -274,7 +274,9 @@ fun VaultListScreen(
     repo: VaultRepository,
     clipboard: ClipboardHelper,
     onOpen: (String) -> Unit,
-    onSettings: () -> Unit = {}
+    onSettings: () -> Unit = {},
+    quickAdd: Boolean = false,              // D-042
+    onQuickAddConsumed: () -> Unit = {}     // D-042
 ) {
     val sessionState by session.state.collectAsState()
 
@@ -293,6 +295,16 @@ fun VaultListScreen(
 
     LaunchedEffect(tick, sessionState) {
         items = repo.list()
+    }
+
+    // D-042: кнопка виджета «Добавить» — диалог добавления и генератор поверх него.
+    // Вложенность depth=2 поддержана D-031; «Вставить» генератора заполняет поле пароля.
+    LaunchedEffect(quickAdd) {
+        if (quickAdd) {
+            showAdd = true
+            showGen = true
+            onQuickAddConsumed()
+        }
     }
 
     VaultListContent(

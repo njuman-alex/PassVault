@@ -244,3 +244,20 @@ FORMAT.md обновляется до v1.7. SESSION.md остаётся v1.2.
       и ловля Exception/OutOfMemoryError на фазе derive. CRUD остаётся на main осознанно.
       FORMAT не меняется (остаётся v1.13 после D-040); SESSION → v1.8 (§2 п.4: ротация не пересоздаёт сессию).
       Бамп Android 5.7.9 / code 15; десктоп 5.7.9 (Version.NAME и packageVersion).
+- D-042: виджет-ярлык на рабочем столе (две кнопки, RemoteViews, без новых зависимостей).
+  Кнопка «Открыть» — явный intent в MainActivity: гейт D-004 решает, лок-скрин это или
+  текущий экран. Кнопка «Добавить» — тот же intent с extra QUICK_ADD=true: после анлока
+  список возвращается наверх (popBackStack "list"), открывается диалог «Новый пароль»,
+  поверх него генератор (вложенность dialogDepth=2 по D-031); «Вставить» заполняет пароль.
+  Флаг pendingQuickAdd живёт в Holder (ViewModel), не в prefs — секретов на диске нет;
+  он выставляется из КАЖДОГО intent (default false), поэтому запуск с иконки или кнопки
+  «Открыть» гасит висячий запрос. MainActivity переведена на launchMode=singleTop +
+  onNewIntent: без этого второй тап при живом приложении не доставляет extras.
+  PendingIntent: явный компонент без ACTION_MAIN/CATEGORY_LAUNCHER (иначе система лишь
+  поднимает таск), FLAG_ACTIVITY_NEW_TASK|SINGLE_TOP, разные requestCode и FLAG_IMMUTABLE.
+  Виджет НЕ знает состояние сессии (процесс лаунчера) и не показывает ничего из сейфа:
+  только иконки и подписи. Receiver exported=true нужен для APPWIDGET_UPDATE; обхода
+  гейта нет — PendingIntent ведёт в ту же MainActivity, SESSION §7 дополнен.
+  В layout только поддержанные RemoteViews вьюхи (Space/View запрещены — лаунчер упадёт).
+  Формат PMV3 и модель сессии не меняются (FORMAT v1.13); SESSION → v1.9 (§7).
+  Бамп Android 5.8.0 / code 16; десктоп не тронут.
