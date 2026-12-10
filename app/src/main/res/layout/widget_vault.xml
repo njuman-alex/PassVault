@@ -3,75 +3,74 @@
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:background="@drawable/widget_bg"
     android:padding="8dp"
     android:baselineAligned="false">
 
-    <LinearLayout
-        android:id="@+id/widget_btn_open"
-        android:layout_width="0dp"
-        android:layout_weight="1"
-        android:layout_height="match_parent"
-        android:orientation="horizontal"
+    <!-- шапка: чей это виджет -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/widget_title"
+        android:textColor="#CAC4D0"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.06"
         android:gravity="center"
-        android:background="@drawable/widget_btn_open"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:clickable="true"
-        android:focusable="true"
-        android:contentDescription="@string/widget_open_desc">
-
-        <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:src="@drawable/ic_widget_open"
-            android:tint="#D0BCFF"
-            android:contentDescription="@null" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:text="@string/widget_open"
-            android:textColor="#E6E0E9"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:maxLines="1"
-            android:ellipsize="end" />
-    </LinearLayout>
+        android:maxLines="1"
+        android:ellipsize="end" />
 
     <LinearLayout
-        android:id="@+id/widget_btn_add"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
         android:layout_weight="1"
-        android:layout_height="match_parent"
-        android:layout_marginStart="8dp"
+        android:layout_marginTop="4dp"
         android:orientation="horizontal"
-        android:gravity="center"
-        android:background="@drawable/widget_btn_add"
-        android:paddingStart="10dp"
-        android:paddingEnd="10dp"
-        android:clickable="true"
-        android:focusable="true"
-        android:contentDescription="@string/widget_add_desc">
+        android:gravity="center">
 
-        <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:src="@drawable/ic_widget_add"
-            android:tint="#381E72"
-            android:contentDescription="@null" />
+        <!-- кнопка 1: ровно иконка приложения -->
+        <FrameLayout
+            android:id="@+id/widget_btn_open"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="match_parent"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/widget_open_desc">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
-            android:text="@string/widget_add"
-            android:textColor="#381E72"
-            android:textSize="13sp"
-            android:textStyle="bold"
-            android:maxLines="1"
-            android:ellipsize="end" />
+            <ImageView
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:src="@mipmap/ic_launcher"
+                android:background="@drawable/widget_icon_clip"
+                android:clipToOutline="true"
+                android:contentDescription="@null" />
+        </FrameLayout>
+
+        <!-- кнопка 2: кубик на той же плитке, что и иконка -->
+        <FrameLayout
+            android:id="@+id/widget_btn_add"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="match_parent"
+            android:layout_marginStart="8dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="@string/widget_add_desc">
+
+            <TextView
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:layout_gravity="center"
+                android:gravity="center"
+                android:background="@drawable/widget_icon_clip"
+                android:text="@string/widget_dice"
+                android:textSize="26dp"
+                android:includeFontPadding="false"
+                android:clipToOutline="true"
+                android:contentDescription="@null" />
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

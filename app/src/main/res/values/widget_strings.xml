@@ -6,4 +6,6 @@
     <string name="widget_add">Добавить</string>
     <string name="widget_open_desc">Открыть PassVault</string>
     <string name="widget_add_desc">Открыть PassVault и добавить пароль</string>
+    <string name="widget_title">PassVault</string>
+    <string name="widget_dice">🎲</string>
 </resources>
